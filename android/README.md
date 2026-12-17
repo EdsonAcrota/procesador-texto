@@ -2,6 +2,8 @@
 
 La APK se encuentra en `dist/Procesador-de-texto.apk` en la raíz del proyecto. Copia el archivo al teléfono y ábrelo desde Archivos. Android puede pedir autorización para instalar desde esa aplicación. Se requiere Android 8.0 o posterior. Para leer documentos DOCX comprimidos, utiliza una versión actual de Android System WebView.
 
+Instala la APK encima de la versión anterior pulsando **Actualizar**. En el gestor de archivos, toca un archivo **.docx** y selecciona **Abrir con → Procesador de texto** si Android te ofrece varias aplicaciones.
+
 ## Editar y guardar
 
 Toca el documento para escribir. Mantén pulsada una palabra para seleccionarla. Con dos dedos puedes ampliar o reducir la página. Con **Cinta** activa, toca **Archivo**, **Insertar** u otra pestaña para ver sus botones. Con la cinta plegada, las pestañas vuelven a abrir su menú vertical.

@@ -5,10 +5,12 @@ JavaScript puro, con las mismas técnicas que la hoja de cálculo de la carpeta 
 
 ## Android
 
-Descarga la [APK 1.0.1](https://raw.githubusercontent.com/jceronch1/procesador-texto/main/dist/Procesador-de-texto.apk),
+Descarga la [APK 1.0.2](https://raw.githubusercontent.com/jceronch1/procesador-texto/main/dist/Procesador-de-texto.apk),
 ábrela desde **Archivos** en el teléfono e instálala. Si Android solicita autorización para esa fuente, actívala para
 la aplicación desde la que estás abriendo el archivo. La APK está firmada para instalación directa y admite Android
 8.0 o posterior. Mantén actualizado Android System WebView para leer documentos DOCX comprimidos.
+
+Instala la APK encima de la versión anterior pulsando **Actualizar**. En el gestor de archivos, toca un archivo **.docx** y selecciona **Abrir con → Procesador de texto** si Android te ofrece varias aplicaciones.
 
 ## Pantallazos de Android
 

@@ -7,6 +7,51 @@
   PT.LS = LS;
   const DEFAULTS = { dark: false, units: 'cm', author: '', spell: true, lang: 'es-ES', autoformat: true, markdown: true, quotes: 'smart', capitalize: true, replace: true, emoji: true, ruler: true, outline: true, zoom: 1, pageless: false, showMarks: false, showChanges: true, paper: 'A4', showSrc: false, typewriter: false, dimOthers: false, pasteLink: true };
 
+
+  // Reuse the regular importer once restoration of the last document has finished.
+  function listenForDocuments() {
+    const extensions = {
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.ms-word.document.macroenabled.12': 'docm',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.template': 'dotx',
+      'application/vnd.ms-word.template.macroenabled.12': 'dotm',
+      'application/rtf': 'rtf',
+      'text/plain': 'txt',
+      'text/markdown': 'md',
+      'text/html': 'html',
+      'text/rtf': 'rtf',
+      'text/x-markdown': 'md',
+    };
+    const supported = new Set(Object.values(extensions).concat(['text', 'markdown', 'htm']));
+    async function receive() {
+      try {
+        const response = await fetch('/incoming-document', { cache: 'no-store' });
+        if (response.status === 204) return false;
+        if (!response.ok) throw new Error('Android no permitió leer el archivo. Ábrelo desde el menú Archivo.');
+        const type = (response.headers.get('Content-Type') || '').split(';')[0].toLowerCase();
+        let name = decodeURIComponent(response.headers.get('X-Document-Name') || 'Documento')
+          .replace(/[\\/\x00-\x1f]/g, '-').trim() || 'Documento';
+        const ext = name.split('.').pop().toLowerCase();
+        if (!supported.has(ext)) {
+          if (!extensions[type]) throw new Error('El formato del archivo no es compatible.');
+          name += '.' + extensions[type];
+        }
+        const blob = await response.blob();
+        if (app.doc.modified) {
+          const proceed = await ui.confirm('Hay cambios pendientes. ¿Quieres abrir «' + name + '» y sustituir el contenido actual?', { ok: 'Abrir' });
+          if (!proceed) return true;
+        }
+        await PT.files.openFile(new File([blob], name, { type }));
+      } catch (error) {
+        ui.alert(error.message || 'No se pudo leer el archivo.', 'Abrir archivo');
+      }
+      return true;
+    }
+    let queue = receive();
+    window.addEventListener('office-open', () => { queue = queue.then(receive, receive); });
+    return queue;
+  }
+
   const app = (PT.app = {
     doc: null, zoom: 1, editor: null, bodyEditor: null, bodyView: null, layout: null, activeHost: null,
     settings: Object.assign({}, DEFAULTS), readOnly: false, imageSel: null, clip: null, styleGen: 0,
@@ -35,6 +80,7 @@
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveNow(); });
       document.addEventListener('selectionchange', () => this.onSelectionChange());
       document.addEventListener('keydown', (e) => this.onGlobalKey(e));
+      if (window.AndroidText) listenForDocuments();
       if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => this.relayout());
       window.addEventListener('resize', PT.debounce(() => { if (this.settings.zoomFit) this.zoomFit(); PT.chrome.updateRuler(); }, 150));
       if (PT.extras && PT.extras.init) PT.extras.init();
