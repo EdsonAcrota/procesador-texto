@@ -107,12 +107,14 @@
     async listDocs() { return this.refreshRecent(); },
     async openStored(id) {
       if (id === this.currentId) return;
-      await A().saveNow();
       const data = await store.get('data', id);
       if (!data) { ui.toast('No se encontró el documento.'); return; }
+      if (!(await this.leave())) return;
+      A().source = null;
       this.currentId = id;
       LS().set('pt.current', id);
       A().setDoc(PT.Doc.fromJSON(data.json), { keepClean: true });
+      this.showState();
       ui.toast('Se abrió «' + (data.json.meta && data.json.meta.title) + '».');
     },
     async duplicateStored(id) {
@@ -128,21 +130,126 @@
       for (const v of await store.all('vmeta')) if (v.docId === id) { await store.del('vmeta', v.id); await store.del('vdata', v.id); }
       this.refreshRecent();
     },
-    async adopt(doc, msg) {
-      await A().saveNow();
-      this.currentId = PT.uid('doc');
-      A().setDoc(doc);
-      await this.autosave(doc);
+    // cambia el documento abierto; con source, el que está enlazado a un archivo del equipo
+    async adopt(doc, msg, source) {
+      const a = A(), id = source ? await this.versionsOf(source.handle) : PT.uid('doc');
+      if (!(await this.leave())) return false;
+      // sin esperas entre medias: el archivo nuevo nunca debe quedar enlazado al documento anterior
+      if (source) this.link(source, id);
+      else { a.source = null; this.currentId = id; }
+      a.setDoc(doc);
+      if (source) this.showState();
+      else await a.saveNow();
       if (msg) ui.toast(msg[0], msg[1]);
+      return true;
     },
-    async newDoc() { await this.adopt(blankDoc()); A().focusEditor(true); },
+    async newDoc() { if (await this.adopt(blankDoc())) A().focusEditor(true); },
+
+    // ------------------------------------------------------------ guardar en el archivo elegido
+    // Un documento enlazado a su archivo no se copia en la biblioteca: el .docx es el único original.
+    link(source, id) {
+      A().source = source;
+      this.currentId = id;
+      LS().del('pt.current');
+    },
+    // las versiones guardadas a mano de ese mismo archivo, aunque se abriera en otra sesión
+    async versionsOf(handle) {
+      try { for (const v of await store.all('vmeta')) if (v.handle && await handle.isSameEntry(v.handle)) return v.docId; } catch (e) { /* sin historial */ }
+      return PT.uid('doc');
+    },
+    unsaved() { const a = A(); return !!a.source && a.docGen !== a.savedGen; },
+    showState() {
+      const a = A(), s = a.source, state = (t, alert) => PT.chrome.setSaveState(t, alert);
+      if (!s) { state(window.AndroidText ? 'Guardado en este dispositivo' : 'Guardado en este navegador'); return; }
+      if (a.saving) state('Guardando…');
+      else if (this.unsaved()) {
+        if (s.paused) state('Sin guardar · ' + s.paused, true);
+        else if (PT.disk.canAutosave(s)) state('Guardado pendiente…');
+        else state('Cambios sin guardar · Usa «Guardar como…»', true);
+      } else if (s.warning) state('Original protegido · Usa «Guardar como…»');
+      else state((s.saved ? 'Guardado en «' : 'Autoguardado activo en «') + s.name + '»');
+    },
+    // agrupa lo que se escribe: guarda un segundo después de parar, o cada cinco si no se para
+    scheduleAutosave() {
+      const a = A();
+      this.showState();
+      if (a.saving || !this.unsaved() || !PT.disk.canAutosave(a.source)) return;
+      const now = Date.now();
+      if (!a._saveT) this._firstChange = now;
+      clearTimeout(a._saveT);
+      a._saveT = setTimeout(() => this.saveFile(false, true), Math.max(0, Math.min(1000, this._firstChange + 5000 - now)));
+    },
+    async flushAutosave() {
+      const a = A();
+      if (a.saving) await a.saving;
+      while (this.unsaved() && PT.disk.canAutosave(a.source)) await this.saveFile(false, true);
+    },
+    // antes de cambiar de documento: guarda lo pendiente y, si no se puede, pregunta
+    async leave() {
+      const a = A();
+      if (!a.source) {
+        if (this.currentId || a.docGen !== a.savedGen) await a.saveNow(); // la bienvenida sin tocar no es un documento
+        return true;
+      }
+      await this.flushAutosave();
+      return !this.unsaved() || ui.confirm('«' + a.source.name + '» tiene cambios que no se han guardado en el archivo.\n' + (a.source.paused || a.source.warning) + '\n\nSi continúas, se perderán.', { title: 'Cambios sin guardar', ok: 'Continuar sin guardar', danger: true });
+    },
+    saveFile(saveAs, automatic) {
+      const a = A();
+      if (a.saving) return a.saving;
+      if (automatic && !this.unsaved()) return Promise.resolve();
+      if (!saveAs && a.source && !this.unsaved() && !a.source.warning) { this.showState(); return Promise.resolve(); }
+      clearTimeout(a._saveT); a._saveT = null;
+      a.saving = this.writeFile(!!saveAs || !a.source, automatic).finally(() => {
+        a.saving = null;
+        // lo escrito mientras se guardaba necesita otra escritura
+        if (a.source) this.scheduleAutosave(); else a.scheduleSave();
+      });
+      return a.saving;
+    },
+    async writeFile(saveAs, automatic) {
+      const a = A(), doc = a.doc, before = a.source;
+      try {
+        const stem = (name) => name.replace(/\.[^.]+$/, ''), old = before ? stem(before.name) : 'Documento sin título';
+        const target = saveAs ? await PT.disk.choose(before, before ? old : safe(doc.meta.title || 'Documento'), PT.docx.ext(doc)) : await PT.disk.permit(before);
+        PT.chrome.setSaveState('Guardando…');
+        if (target !== before && doc.meta.title === old) {
+          // el título provisional sigue al nombre del archivo, sin contar como una edición
+          doc.meta.title = stem(target.name);
+          if (doc.origin && doc.origin.was.meta.title === old) doc.origin.was.meta.title = doc.meta.title;
+          PT.chrome.updateAll();
+          document.title = doc.meta.title + ' · Procesador de texto';
+        }
+        const generation = a.docGen;
+        await PT.disk.write(target, await PT.docx.write(doc));
+        if (target !== before) this.link(target, await this.versionsOf(target.handle));
+        a.savedGen = generation;
+        this.warnLossy(doc, target.name);
+      } catch (err) {
+        if (err.name === 'AbortError') return; // se cerró el selector: todo sigue igual
+        console.warn(err);
+        const text = (err.message || 'No se pudo escribir en el archivo.') + (/Ctrl\+S|Guardar como/.test(err.message || '') ? '' : ' Pulsa Ctrl+S para reintentar.');
+        if (!saveAs && !before.warning) before.paused = text;
+        if (automatic) ui.toast('No se guardó en «' + before.name + '». ' + text + ' Tus cambios siguen en pantalla.', 9000);
+        else ui.alert(text + '\n\nTus cambios siguen en pantalla.', 'No se pudo guardar el archivo');
+      }
+    },
+    warnLossy(doc, name) {
+      const seen = doc._lossy || (doc._lossy = new Set()), found = PT.docx.lossy(doc).filter((x) => !seen.has(x));
+      if (!found.length) return;
+      found.forEach((x) => seen.add(x));
+      ui.alert('El documento se guardó, pero esto se verá aquí solo mientras siga abierto y no queda igual en «' + name + '»: ' + found.join(', ') + '.\n\nPara conservarlo todo puedes usar «Archivo › Descargar como › Copia completa (.json)».', 'Contenido que Word no guarda igual');
+    },
 
     // ------------------------------------------------------------ versiones
     async saveVersion(doc, name, auto) {
       if (!this.currentId) await this.autosave(doc);
       const id = PT.uid('v');
       await store.put('vdata', { id, json: doc.toJSON() });
-      await store.put('vmeta', { id, docId: this.currentId, name: name || 'Versión', date: new Date().toISOString(), words: PT.countWords(doc.plainText('body')), auto: !!auto });
+      const meta = { id, docId: this.currentId, name: name || 'Versión', date: new Date().toISOString(), words: PT.countWords(doc.plainText('body')), auto: !!auto };
+      const source = A().source;
+      // con el archivo se reconocen sus versiones al volver a abrirlo; no todos los navegadores pueden recordarlo
+      try { await store.put('vmeta', source ? Object.assign({ handle: source.handle }, meta) : meta); } catch (e) { await store.put('vmeta', meta); }
       if (auto) {
         const autos = (await this.listVersions()).filter((v) => v.auto);
         for (const v of autos.slice(10)) await this.deleteVersion(v.id);
@@ -159,8 +266,11 @@
       const d = await this.loadVersion(id);
       if (!d) return;
       await this.saveVersion(a.doc, 'Antes de restaurar', true);
+      if (a.saving) await a.saving;
+      d.origin = a.doc.origin; // se sigue guardando sobre el mismo .docx
       a.setDoc(d, { keepClean: true });
-      await this.autosave(d);
+      if (a.source) { a.docGen++; this.scheduleAutosave(); }
+      else await this.autosave(d);
       ui.toast('Versión restaurada.');
     },
     preview(doc, name) {
@@ -171,15 +281,39 @@
 
     // ------------------------------------------------------------ abrir
     async open() {
-      const file = await ui.pickFile('.docx,.docm,.dotx,.md,.markdown,.txt,.text,.html,.htm,.rtf,.json');
-      if (file) await this.openFile(file);
-      else A().focusEditor();
+      try {
+        const { file, handle } = await PT.disk.open();
+        if (handle) await this.openHandle(handle);
+        else if (file) await this.openFile(file);
+        else A().focusEditor();
+      } catch (err) {
+        if (err.name === 'AbortError') A().focusEditor();
+        else ui.alert('No se pudo acceder al archivo.\n' + err.message, 'Abrir archivo');
+      }
     },
-    async openFile(file) {
+    async openHandle(handle) {
+      // si se vuelve a elegir el mismo archivo, hay que leer la versión recién guardada
+      if (A().source) await this.flushAutosave();
+      await this.openFile(await handle.getFile(), handle);
+    },
+    // archivo arrastrado: se enlaza si el navegador permite escribir en él
+    async openDropped(file, pending) {
+      let handle = null;
+      try { handle = await pending; } catch (e) { /* solo lectura */ }
+      if (handle && handle.kind === 'file' && PT.disk.direct()) await this.openHandle(handle);
+      else await this.openFile(file);
+    },
+    async openFile(file, handle) {
       const name = file.name || 'documento';
       try {
-        const { doc, note } = await this.parseFile(file);
-        await this.adopt(doc, ['Se abrió «' + name + '».' + note, note ? 8000 : 3500]);
+        const parsed = await this.parseFile(file), doc = parsed.doc, origin = doc.origin;
+        let note = parsed.note;
+        const source = handle && origin && PT.disk.isWord(name) ? PT.disk.source(handle, file, origin.locked) : null;
+        if (!source && origin && !window.AndroidText) {
+          note += /\.dot[xm]$/i.test(name) ? ' Es una plantilla: se creó un documento nuevo a partir de ella.' : ' Este navegador no permite guardar en el mismo archivo: descarga una copia con Ctrl+S, o usa Chrome o Edge en el equipo.';
+        }
+        if (!(await this.adopt(doc, ['Se abrió «' + name + '».' + note, note ? 8000 : 3500], source))) return;
+        if (source && source.warning) ui.alert(source.warning + '\n\nPuedes verlo y editarlo, pero no se guardará sobre él. Usa «Archivo › Guardar como…» para crear otro archivo' + (note ? '.' + note : '.'), 'Original protegido');
       } catch (e) {
         console.error(e);
         ui.alert('No se pudo abrir «' + name + '».\n' + (e && e.message ? e.message : 'El archivo no tiene un formato reconocido.'), 'Abrir archivo');
@@ -193,8 +327,9 @@
         if (/^(docx|docm|dotx|dotm)$/.test(ext)) {
           doc = await PT.docx.read(await file.arrayBuffer());
           const info = doc.importInfo || {};
-          if (info.lostObjects) note += ' ' + info.lostObjects + ' objeto(s) (formas, cuadros de texto o gráficos) no se pudieron importar.';
-          if (info.unknownImages) note += ' ' + info.unknownImages + ' imagen(es) en formato EMF/WMF no se pueden mostrar.';
+          const kept = doc.origin && !doc.origin.locked ? ', pero se conservan al guardar en Word' : ' y no se copian a un archivo nuevo';
+          if (info.lostObjects) note += ' ' + info.lostObjects + ' objeto(s) (formas, cuadros de texto o gráficos) no se ven aquí' + kept + '.';
+          if (info.unknownImages) note += ' ' + info.unknownImages + ' imagen(es) en formato EMF/WMF no se ven aquí' + kept + '.';
         } else if (ext === 'doc') throw new Error('El formato .doc antiguo no es compatible. Ábrelo en Word o LibreOffice y guárdalo como .docx.');
         else if (ext === 'odt') throw new Error('Los documentos .odt todavía no se pueden abrir. Guárdalo como .docx desde LibreOffice y vuelve a abrirlo.');
         else if (ext === 'pdf') throw new Error('Los PDF no se pueden editar. Si tienes el documento original, ábrelo en su formato (.docx, .md, .txt…).');
@@ -203,7 +338,10 @@
         else if (ext === 'html' || ext === 'htm') doc = PT.convert.fromHTML(await decodeText(file));
         else if (ext === 'rtf') doc = PT.convert.fromRTF(await decodeText(file));
         else doc = this.fromText(await decodeText(file));
-        if (!doc.meta.title || doc.meta.title === 'Documento sin título') doc.meta.title = name.replace(/\.[^.]+$/, '');
+        if (!doc.meta.title || doc.meta.title === 'Documento sin título') {
+          doc.meta.title = name.replace(/\.[^.]+$/, '');
+          if (doc.origin) doc.origin.was.meta.title = doc.meta.title; // no es una edición
+        }
         await this.fixImages(doc);
         doc.undoStack.length = 0; doc.redoStack.length = 0;
         return { doc, note };
@@ -245,7 +383,7 @@
       const a = A(), doc = a.doc, base = safe(doc.meta.title || 'Documento');
       try {
         let blob, name;
-        if (fmt === 'docx') { ui.toast('Preparando el archivo de Word…', 1500); blob = await PT.docx.write(doc); name = base + '.docx'; }
+        if (fmt === 'docx') { ui.toast('Preparando el archivo de Word…', 1500); blob = await PT.docx.write(doc); name = base + '.' + PT.docx.ext(doc); }
         else if (fmt === 'html') { blob = new Blob([PT.convert.toHTML(doc)], { type: 'text/html;charset=utf-8' }); name = base + '.html'; }
         else if (fmt === 'md') { blob = new Blob([PT.convert.toMarkdown(doc)], { type: 'text/markdown;charset=utf-8' }); name = base + '.md'; }
         else if (fmt === 'txt') { blob = new Blob([PT.convert.toText(doc)], { type: 'text/plain;charset=utf-8' }); name = base + '.txt'; }
@@ -379,7 +517,7 @@
     return B.finish(d, [
       B.st('title', 'Te damos la bienvenida'),
       B.st('subtitle', 'Un procesador de texto completo que funciona en tu navegador, sin conexión'),
-      B.p('Escribe directamente sobre la página: este documento se guarda solo en este navegador. Cuando quieras, descárgalo como **Word (.docx)**, **PDF**, HTML, Markdown, RTF o texto desde **Archivo**.'),
+      B.p('Escribe directamente sobre la página: este documento se guarda solo en este ' + (window.AndroidText ? 'dispositivo' : 'navegador') + '. ' + (PT.disk.direct() ? 'Para editar un archivo de Word, ábrelo con **Ctrl+O**: los cambios se guardan solos en ese mismo archivo. ' : '') + 'También puedes descargarlo como **Word (.docx)**, **PDF**, HTML, Markdown, RTF o texto desde **Archivo**.'),
       B.h(1, 'Lo esencial'),
       ...B.list(d, 'bullet', [
         'Usa los **estilos** (Normal, Título 1, Cita…) del cuadro de la izquierda de la barra de herramientas para dar estructura; el **esquema** de la izquierda se actualiza solo.',

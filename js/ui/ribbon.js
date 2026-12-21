@@ -118,8 +118,12 @@
           { l: 'Documento de ejemplo', i: 'file', c: 'example', t: 'Un informe que reúne casi todas las funciones' },
         ] },
       ] },
+      ...(PT.disk.direct() ? [{ cap: 'Guardar', items: [
+        { l: 'Guardar', i: 'fWord', c: 'saveFile', k: 'Ctrl+S', t: 'Guarda en el mismo archivo de Word' },
+        { l: 'Guardar como', i: 'download', c: 'saveFileAs', k: 'Ctrl+Mayús+S', t: 'Elige otro nombre o ubicación' },
+      ] }] : []),
       { cap: 'Descargar como', items: [
-        { l: 'Word', i: 'fWord', c: 'saveDocx', k: 'Ctrl+S', t: 'Documento de Word (.docx)' },
+        { l: 'Word', i: 'fWord', c: 'saveDocx', k: PT.disk.direct() ? null : 'Ctrl+S', t: 'Documento de Word (.docx)' },
         { l: 'PDF', i: 'fPdf', c: 'pdf', t: 'Elige «Guardar como PDF» en el diálogo de impresión' },
         { stack: [
           { l: 'Página web', i: 'fHtml', c: 'saveAs', a: 'html', t: 'Archivo .html' },

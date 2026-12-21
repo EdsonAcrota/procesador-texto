@@ -53,7 +53,7 @@
   }
 
   const app = (PT.app = {
-    doc: null, zoom: 1, editor: null, bodyEditor: null, bodyView: null, layout: null, activeHost: null,
+    doc: null, source: null, saving: null, docGen: 0, savedGen: 0, zoom: 1, editor: null, bodyEditor: null, bodyView: null, layout: null, activeHost: null,
     settings: Object.assign({}, DEFAULTS), readOnly: false, imageSel: null, clip: null, styleGen: 0,
     _dirty: new Set(),
 
@@ -76,7 +76,12 @@
       // en pantallas estrechas la página se ajusta al ancho disponible
       const wsW = PT.chrome.els.workspace.clientWidth;
       if (wsW > 160 && wsW < this.layout.dims().W * this.zoom + 24) { this.settings.zoomFit = true; this.zoomFit(); }
-      window.addEventListener('beforeunload', () => this.saveNow());
+      window.addEventListener('beforeunload', (e) => {
+        if (!this.source) { this.saveNow(); return; }
+        if (!this.saving && !PT.files.unsaved()) return;
+        e.preventDefault(); e.returnValue = '';
+        this.saveNow();
+      });
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveNow(); });
       document.addEventListener('selectionchange', () => this.onSelectionChange());
       document.addEventListener('keydown', (e) => this.onGlobalKey(e));
@@ -106,6 +111,7 @@
       this._onChange = (tx) => this.onDocChange(tx);
       doc.on('change', this._onChange);
       if (!opts.keepClean) doc.modified = false;
+      this.savedGen = ++this.docGen;
       const els = PT.chrome.els;
       if (this.bodyEditor) this.bodyEditor.detach();
       this.bodyView = new V.StoryView(doc, 'body', els.flow, { showMarks: this.settings.showMarks });
@@ -131,6 +137,7 @@
       this.styleGen++;
     },
     onDocChange(tx) {
+      this.docGen++;
       if (tx.undo || tx.redo || tx.aborted) this._needFull = true;
       for (const s of tx.steps) {
         if (s.k === 'rep') {
@@ -238,13 +245,19 @@
       this.refresh({ noScroll: true });
     },
     scheduleSave() {
+      if (this.source) { PT.files.scheduleAutosave(); return; }
       clearTimeout(this._saveT);
       this._saveT = setTimeout(() => this.saveNow(), 900);
       PT.chrome.setSaveState('Guardando…');
     },
     async saveNow() {
-      clearTimeout(this._saveT);
       if (!this.doc) return;
+      if (this.source) {
+        // sin permiso todavía no se escribe por cuenta propia: el aviso del navegador necesita una acción de la persona
+        if (this.source.granted) await PT.files.flushAutosave();
+        return !PT.files.unsaved();
+      }
+      clearTimeout(this._saveT); this._saveT = null;
       try {
         const ok = await PT.files.autosave(this.doc);
         const saved = window.AndroidText ? 'Guardado en este dispositivo' : 'Guardado en este navegador';
@@ -533,7 +546,7 @@
         else if (e.altKey && !ctrl && e.key === '/') { e.preventDefault(); this.run('palette'); }
         return;
       }
-      const map = { KeyS: 'saveDocx', KeyO: 'open', KeyP: e.shiftKey ? 'palette' : 'print', KeyF: 'find', KeyH: 'replace', KeyG: e.shiftKey ? null : 'goTo' };
+      const map = { KeyS: e.shiftKey ? 'saveFileAs' : 'saveFile', KeyO: 'open', KeyP: e.shiftKey ? 'palette' : 'print', KeyF: 'find', KeyH: 'replace', KeyG: e.shiftKey ? null : 'goTo' };
       const cmd = map[code];
       if (cmd && !(code === 'KeyH' && e.shiftKey)) { e.preventDefault(); this.run(cmd); }
     },
@@ -931,8 +944,9 @@
     docProps() { PT.dlg.docProps(); },
     versions() { PT.dlg.versions(); },
     async saveVersion() { const name = await ui.prompt('Nombre de la versión', 'Versión del ' + PT.dateText(new Date(), 'short') + ' ' + PT.timeText(), { title: 'Guardar una versión' }); if (name == null) return; await PT.files.saveVersion(this.doc, name); ui.toast('Versión guardada. Puedes recuperarla desde Archivo › Historial de versiones.'); },
-    newDoc() { PT.files.newDoc(); }, template() { PT.dlg.templates(); }, open() { PT.files.open(); }, openFile(f) { PT.files.openFile(f); },
+    newDoc() { PT.files.newDoc(); }, template() { PT.dlg.templates(); }, open() { PT.files.open(); }, openFile(f) { return f.handle ? PT.files.openDropped(f.file, f.handle) : PT.files.openFile(f.file || f); },
     library() { PT.dlg.library(); },
+    saveFile() { return PT.disk.direct() ? PT.files.saveFile() : PT.files.save('docx'); }, saveFileAs() { return PT.disk.direct() ? PT.files.saveFile(true) : PT.files.save('docx'); },
     saveDocx() { PT.files.save('docx'); }, saveAs(fmt) { PT.files.save(fmt); }, print() { PT.files.print(); }, pdf() { PT.files.print({ pdf: true }); },
     example() { PT.files.example(); },
     // tablas

@@ -8,7 +8,7 @@ Instala la APK encima de la versión anterior pulsando **Actualizar**. En el ges
 
 Toca el documento para escribir. Mantén pulsada una palabra para seleccionarla. Con dos dedos puedes ampliar o reducir la página. Con **Cinta** activa, toca **Archivo**, **Insertar** u otra pestaña para ver sus botones. Con la cinta plegada, las pestañas vuelven a abrir su menú vertical.
 
-**Archivo › Mis documentos** abre la biblioteca local. **Archivo › Abrir** permite elegir un archivo. **Archivo › Descargar como** guarda una copia en la ubicación que elijas. Para crear un PDF, elige el formato PDF y selecciona **Guardar como PDF** en el diálogo de impresión de Android. Conserva una copia de los documentos que quieras mantener antes de desinstalar la aplicación.
+**Archivo › Mis documentos** abre la biblioteca local. **Archivo › Abrir** permite elegir un archivo. El documento se guarda solo dentro de la aplicación; el archivo original del teléfono no cambia. **Archivo › Descargar como** guarda una copia en la ubicación que elijas. Exporta la copia antes de cerrar un documento con cuadros de texto, formas o gráficos: esos objetos no se ven en el editor y solo se conservan mientras el documento sigue abierto. Para crear un PDF, elige el formato PDF y selecciona **Guardar como PDF** en el diálogo de impresión de Android. Conserva una copia de los documentos que quieras mantener antes de desinstalar la aplicación.
 
 La edición funciona sin conexión. Para usar IA, configura tu proveedor en el menú IA. Las conexiones remotas requieren HTTPS y que el servicio acepte solicitudes desde el origen `https://appassets.androidplatform.net`. En el teléfono, `localhost` corresponde al teléfono. La lectura y el dictado dependen de los servicios de voz instalados.
 

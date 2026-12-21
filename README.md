@@ -28,15 +28,47 @@ Instala la APK encima de la versión anterior pulsando **Actualizar**. En el ges
 
 ## Cómo abrirlo
 
-Doble clic en `index.html` (Chrome, Edge o Firefox recientes). El documento se guarda solo en el navegador
-y aparece en **Archivo › Mis documentos**. Para llevarlo a otro equipo o conservarlo, usa **Archivo ›
-Descargar como**. **Archivo › Abrir documento de ejemplo** carga un informe que reúne casi todas las funciones.
+Doble clic en `index.html` (Chrome, Edge o Firefox recientes). **Archivo › Abrir documento de ejemplo** carga un
+informe que reúne casi todas las funciones.
 
 También se puede servir la carpeta con cualquier servidor estático, por ejemplo:
 
 ```powershell
 python -m http.server 8766 --bind 127.0.0.1
 ```
+
+## Abrir, editar y guardar un archivo de Word
+
+Con **Chrome o Edge** en el equipo:
+
+1. **Archivo › Abrir** (Ctrl+O), o arrastra el .docx sobre la página. No se pide ninguna carpeta.
+2. Edita. Los cambios se guardan solos **en ese mismo archivo**, un segundo después de dejar de escribir (cada cinco
+   si no paras). No se crean copias, respaldos ni archivos JSON, y el documento no se añade a **Mis documentos**.
+3. Junto al título se ve el estado: **Guardado pendiente…**, **Guardando…** y **Guardado en «archivo.docx»**.
+
+**Ctrl+S** guarda al momento. En un documento nuevo, o abierto de otro formato, Ctrl+S pregunta una vez dónde crear el
+.docx y desde entonces se guarda solo en él. **Archivo › Guardar como** (Ctrl+Mayús+S) crea otro archivo y sigue en él.
+
+**Permiso del navegador.** La primera vez que hay algo que guardar, el navegador pregunta si permites guardar los
+cambios. El permiso se reutiliza mientras siga vigente; el navegador puede volver a pedirlo después de cerrar o recargar
+la página, y el programa no puede evitarlo. Tras recargar hay que abrir de nuevo el archivo.
+
+**Si no se puede guardar** (permiso denegado, archivo abierto y bloqueado por Word, disco lleno…), los cambios siguen en
+pantalla, el estado indica el motivo y Ctrl+S reintenta. Si otro programa cambió el archivo, no se sobrescribe: usa
+**Guardar como** para conservar tu versión, o vuelve a abrirlo. El original solo se sustituye cuando la escritura
+termina bien. Al cerrar con cambios pendientes, el navegador avisa.
+
+**Qué se conserva.** Al guardar solo se reescribe lo editado; el resto del archivo queda como estaba, también lo que
+aquí no se ve (cuadros de texto, formas, gráficos, secciones, tabulaciones, estilos de tabla, macros de un .docm).
+Los documentos firmados, protegidos contra cambios o en una variante poco común del formato no se sobrescriben nunca:
+se pueden editar y guardar con otro nombre, avisando de lo que no pasa al archivo nuevo. Si un cambio no se puede
+aplicar sin estropear el archivo, no se guarda y se explica. Si usas algo que Word no guarda igual (marca de agua,
+color de página, ecuaciones nuevas, fichas inteligentes), se avisa una vez.
+
+**Firefox, Safari y móviles** no permiten escribir en el archivo elegido. Ahí el documento se guarda en el navegador
+(**Archivo › Mis documentos**) y Ctrl+S descarga una copia. Descárgala antes de cerrar la página: los objetos que no se
+ven aquí solo se conservan mientras el documento sigue abierto. Los documentos que no son un archivo de Word abierto
+también se guardan en **Mis documentos** en todos los navegadores.
 
 ## Qué incluye
 
@@ -86,7 +118,7 @@ python -m http.server 8766 --bind 127.0.0.1
   (c) → ©, -- → —, ... → … (se deshacen con Ctrl+Z).
 - **Vista**: regla, esquema del documento, caracteres de formato, zoom (también ajustar al ancho o página
   completa), modo enfoque, modo lectura, pantalla completa y tema oscuro.
-- **Archivos**: guardado automático, biblioteca de documentos, historial de versiones con nombre (y automáticas),
+- **Archivos**: guardado automático en el mismo .docx (Chrome y Edge), biblioteca de documentos, historial de versiones con nombre (y automáticas),
   plantillas (carta, currículum, informe, acta, trabajo académico, plan de proyecto, apuntes) e impresión o PDF
   con exactamente las mismas páginas que en pantalla.
 
@@ -169,7 +201,8 @@ Inspiradas en lo que han traído en 2026 Word (Copilot), Google Docs (Gemini) y 
 | Ctrl+K / Ctrl+Alt+M / Ctrl+Alt+F | Vínculo / comentario / nota al pie |
 | Ctrl+Intro / Mayús+Intro | Salto de página / salto de línea |
 | Ctrl+F / Ctrl+H / Ctrl+G | Buscar / reemplazar / ir a |
-| Ctrl+S / Ctrl+P | Descargar como Word / imprimir o PDF |
+| Ctrl+O / Ctrl+S / Ctrl+Mayús+S | Abrir / guardar en el archivo de Word / guardar como |
+| Ctrl+P | Imprimir o PDF |
 | Ctrl+Mayús+P o Alt+/ | Paleta de comandos |
 | @ | Menú de inserción rápida (fichas, bloques, variables, IA, firma…) |
 
@@ -223,6 +256,8 @@ js/ui/extras.js        paleta de comandos, escritura enfocada, objetivo de palab
                        variables y combinación de correspondencia, modo presentación, dibujo y firma
 js/io/zip.js, xml.js   ZIP y XML propios
 js/io/docx.js          lectura y escritura de Word
+js/io/keep.js          guardar sobre un .docx existente cambiando solo lo editado
+js/io/disk.js          acceso al archivo elegido: permiso, cambios externos y escritura segura
 js/io/convert.js       HTML, Markdown, RTF, texto y portapapeles
 js/io/files.js         guardado, biblioteca, versiones, abrir, descargar, imprimir, plantillas
 tests/                 pruebas del motor y de los formatos
@@ -238,9 +273,11 @@ documentos largos (unos 15 ms por pulsación en un documento de 86 páginas).
 
 - No hay columnas de texto ni secciones con orientación o encabezados distintos dentro del mismo documento
   (al abrir un .docx con varias secciones se usa la configuración de la última y los cambios de sección pasan a
-  ser saltos de página). Los encabezados de páginas pares e impares no se distinguen.
+  ser saltos de página). Al guardar se conservan todas las secciones del archivo, pero en esos documentos no se pueden
+  cambiar aquí la página ni los encabezados, y si borras un salto de sección queda un párrafo vacío que lo mantiene.
+  Los encabezados de páginas pares e impares no se distinguen.
 - No hay cuadros de texto, formas ni gráficos de Office: al abrir un .docx se avisa de cuántos objetos no se
-  pudieron importar. Las imágenes EMF/WMF no se pueden mostrar en el navegador.
+  ven (siguen en el archivo al guardar). Las imágenes EMF/WMF tampoco se pueden mostrar en el navegador.
 - No abre los formatos antiguos .doc ni .odt (guárdalos antes como .docx).
 - En Word las ecuaciones se guardan como texto, y las respuestas a comentarios como párrafos del comentario.
 - El control de cambios marca lo escrito y lo borrado dentro de los párrafos; unir o dividir párrafos no queda
@@ -264,4 +301,15 @@ node tests/run.js
 
 Comprueban el modelo, las operaciones de edición (incluido borrar a través de tablas y el control de cambios),
 las tablas, las listas, el deshacer, la ida y vuelta con Word, Markdown y texto, la autoría del texto, las variables,
-los números de línea y la comparación de documentos (110 pruebas).
+los números de línea y la comparación de documentos, y que al guardar sobre un
+.docx se conserve lo que no se editó (224 pruebas).
+
+```powershell
+pip install python-docx
+python tests/browser.py
+```
+
+Abre la aplicación en Chrome y en Edge, si están instalados, y prueba con archivos temporales: abrir, autoguardar en el
+mismo archivo, reabrir, permiso denegado, escritura interrumpida, cambio externo, Guardar como, documentos protegidos y
+el flujo de Android. La escritura es real, en el almacenamiento privado del navegador; el permiso, el selector de
+archivos y el puente de Android están simulados, así que el aviso del navegador y el teléfono requieren una prueba manual.

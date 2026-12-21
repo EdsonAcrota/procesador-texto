@@ -195,7 +195,7 @@
       ui.dialog({
         title: 'Preferencias', width: 520,
         body: ui.tabs([
-          { label: 'General', body: [ui.field('Nombre de autor', author), row(ui.field('Unidad de medida', units), ui.field('Papel de los documentos nuevos', paper)), spell, dark, h('p.muted', 'El documento se guarda solo en este navegador. Para conservarlo o llevarlo a otro equipo, descárgalo desde Archivo.')] },
+          { label: 'General', body: [ui.field('Nombre de autor', author), row(ui.field('Unidad de medida', units), ui.field('Papel de los documentos nuevos', paper)), spell, dark, h('p.muted', 'Un .docx abierto desde el equipo se guarda en su mismo archivo (Chrome y Edge). Los demás documentos se guardan en este navegador; para llevarlos a otro equipo, guárdalos o descárgalos desde Archivo.')] },
           { label: 'Autocorrección', body: [...checks, ui.field('Comillas', quotes), ui.field('Reemplazos propios (uno por línea)', custom)] },
         ], tab || 0),
         buttons: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, action: () => {
@@ -288,7 +288,7 @@
       };
       q.addEventListener('input', () => render(docs));
       render(docs);
-      const close = ui.dialog({ title: 'Mis documentos', width: 560, body: [q, box, h('p.muted', 'Se guardan en este navegador. Descarga una copia (.docx o .json) para conservarlos en otro lugar.')], buttons: [{ label: 'Nuevo documento', action: () => { setTimeout(() => A().run('newDoc'), 0); } }, { label: 'Cerrar', primary: true }] });
+      const close = ui.dialog({ title: 'Mis documentos', width: 560, body: [q, box, h('p.muted', 'Se guardan en este navegador. Los archivos .docx abiertos desde el equipo no aparecen aquí: se guardan en el propio archivo.')], buttons: [{ label: 'Nuevo documento', action: () => { setTimeout(() => A().run('newDoc'), 0); } }, { label: 'Cerrar', primary: true }] });
     },
     templates() {
       const grid = h('div.tpl-grid');
@@ -306,7 +306,7 @@
         ['Formato de texto', [['Ctrl+B / I / U', 'Negrita / cursiva / subrayado'], ['Alt+Mayús+5', 'Tachado'], ['Ctrl+. / Ctrl+,', 'Superíndice / subíndice'], ['Ctrl+] / Ctrl+[', 'Aumentar / reducir tamaño'], ['Ctrl+\\ o Ctrl+Espacio', 'Borrar formato'], ['Ctrl+K', 'Insertar vínculo']]],
         ['Párrafos', [['Ctrl+Alt+1…6', 'Título 1 a 6'], ['Ctrl+Alt+0', 'Texto normal'], ['Ctrl+Mayús+L, E, R, J', 'Alinear izquierda, centro, derecha, justificar'], ['Ctrl+Mayús+7 / 8 / 9', 'Lista numerada / viñetas / casillas'], ['Tab / Mayús+Tab', 'Bajar / subir nivel de la lista'], ['Ctrl+M', 'Aumentar sangría'], ['Mayús+Intro', 'Salto de línea'], ['Ctrl+Intro', 'Salto de página']]],
         ['Insertar y revisar', [['Ctrl+Alt+M', 'Comentario'], ['Ctrl+Alt+F', 'Nota al pie'], ['@', 'Menú de inserción rápida (fecha, casilla, desplegable…)'], [':palabra', 'Emoji'], ['Ctrl+Mayús+C', 'Recuento de palabras'], ['F7', 'Ortografía e idioma'], ['Ctrl+clic', 'Seguir un vínculo']]],
-        ['Archivo y vista', [['Ctrl+S', 'Descargar como Word (.docx)'], ['Ctrl+O', 'Abrir'], ['Ctrl+P', 'Imprimir o guardar como PDF'], ['Ctrl+rueda', 'Zoom'], ['Doble clic en el margen superior o inferior', 'Editar encabezado o pie'], ['Esc', 'Volver al texto principal']]],
+        ['Archivo y vista', [...(PT.disk.direct() ? [['Ctrl+S', 'Guardar en el archivo de Word'], ['Ctrl+Mayús+S', 'Guardar como…']] : [['Ctrl+S', 'Descargar como Word (.docx)']]), ['Ctrl+O', 'Abrir'], ['Ctrl+P', 'Imprimir o guardar como PDF'], ['Ctrl+rueda', 'Zoom'], ['Doble clic en el margen superior o inferior', 'Editar encabezado o pie'], ['Esc', 'Volver al texto principal']]],
       ];
       ui.dialog({ title: 'Atajos de teclado', width: 600, body: h('table.kbd-table', ...S.flatMap(([t, rows]) => [h('tr', h('th', { colSpan: 2 }, t)), ...rows.map(([k, d]) => h('tr', h('td', k), h('td', d)))])), buttons: [{ label: 'Cerrar', primary: true }] });
     },
@@ -322,12 +322,12 @@
           sec('Revisar', 'Activa el modo Sugerencias (arriba a la derecha) para que tus cambios queden marcados; acéptalos o recházalos en Revisar › Revisar cambios. Selecciona texto y pulsa Ctrl+Alt+M para comentar.', 'En el menú Revisar están también el revisor de estilo (oraciones largas, voz pasiva, repeticiones, muletillas, dequeísmo…), el comprobador de accesibilidad, la autoría del texto (qué escribiste tú, qué pegaste y qué hizo la IA) y la comparación con una versión guardada o con otro archivo.'),
           sec('Asistente de IA', 'En el menú IA: mejora, corrige, resume, traduce o continúa tu texto, o pídele lo que quieras. Configúralo con tu clave de Claude o con un modelo local de Ollama. Aplica sus propuestas «como sugerencia» para revisarlas palabra a palabra con el control de cambios.'),
           sec('Trabajar más rápido', 'Ctrl+Mayús+P abre la paleta de comandos. Escribe @ para insertar fichas, bloques prediseñados (notas de reunión, plan de clase, rúbrica…), variables o una firma. Con las variables y Herramientas › Combinar correspondencia creas una copia por cada fila de una hoja de cálculo. Ver › Modo presentación convierte el documento en diapositivas.'),
-          sec('Guardar', 'El documento se guarda automáticamente en este navegador. Descárgalo como Word, PDF, HTML, Markdown, RTF o texto desde Archivo. Guarda versiones con nombre y vuelve a ellas desde el historial.')),
+          sec('Guardar', ...(PT.disk.direct() ? ['Abre un .docx con Ctrl+O y edítalo: los cambios se guardan solos en ese mismo archivo, sin copias. Junto al título verás «Guardado pendiente…», «Guardando…» y «Guardado en…». La primera vez, el navegador pregunta si permites guardar los cambios; elige que sí. Puede volver a preguntarlo después de cerrar o recargar la página.', 'Si algo impide guardar, los cambios siguen en pantalla y se indica el motivo: pulsa Ctrl+S para reintentar o usa Archivo › Guardar como. En un documento nuevo, Ctrl+S elige dónde crear el archivo.'] : []), 'Los documentos que no están en un archivo de Word se guardan en este ' + (window.AndroidText ? 'dispositivo' : 'navegador') + ' (Archivo › Mis documentos). Desde Archivo › Descargar como obtienes copias en Word, PDF, HTML, Markdown, RTF o texto. También puedes guardar versiones con nombre y volver a ellas desde el historial.')),
         buttons: [{ label: 'Atajos de teclado', action: () => { setTimeout(() => this.shortcuts(), 0); } }, { label: 'Cerrar', primary: true }],
       });
     },
     about() {
-      ui.dialog({ title: 'Acerca del procesador de texto', width: 460, body: [h('p', h('b', 'Procesador de texto ' + PT.VERSION)), h('p', 'Funciona sin conexión y sin instalar nada: HTML, CSS y JavaScript, con las mismas técnicas que la hoja de cálculo (scripts clásicos, modelo propio con deshacer, ZIP y Office Open XML escritos a mano).'), h('p.muted', 'Los documentos se guardan en este navegador; nada se envía a internet.')], buttons: [{ label: 'Cerrar', primary: true }] });
+      ui.dialog({ title: 'Acerca del procesador de texto', width: 460, body: [h('p', h('b', 'Procesador de texto ' + PT.VERSION)), h('p', 'Funciona sin conexión y sin instalar nada: HTML, CSS y JavaScript, con las mismas técnicas que la hoja de cálculo (scripts clásicos, modelo propio con deshacer, ZIP y Office Open XML escritos a mano).'), h('p.muted', 'Los documentos se guardan en su archivo de Word o en este navegador; nada se envía a internet.')], buttons: [{ label: 'Cerrar', primary: true }] });
     },
   });
 

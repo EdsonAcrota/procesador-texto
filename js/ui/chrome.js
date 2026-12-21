@@ -100,9 +100,10 @@
           { label: 'Nuevo desde plantilla…', icon: 'template', action: run('template') },
           { label: 'Abrir…', icon: 'folder', key: 'Ctrl+O', action: run('open') },
           { label: 'Mis documentos', icon: 'book', sub: () => this.recentItems() },
+          ...(PT.disk.direct() ? ['-', { label: 'Guardar', icon: 'fWord', key: 'Ctrl+S', action: run('saveFile') }, { label: 'Guardar como…', key: 'Ctrl+Mayús+S', action: run('saveFileAs') }] : []),
           '-',
           { label: 'Descargar como', icon: 'download', sub: [
-            { label: 'Word (.docx)', key: 'Ctrl+S', action: run('saveDocx') },
+            { label: 'Word (.docx)', key: PT.disk.direct() ? null : 'Ctrl+S', action: run('saveDocx') },
             { label: 'PDF (con el diálogo de impresión)', action: run('pdf') },
             { label: 'Página web (.html)', action: run('saveAs', 'html') },
             { label: 'Markdown (.md)', action: run('saveAs', 'md') },
@@ -653,7 +654,13 @@
       this.btn.zoom.querySelector('.tb-drop-label').textContent = z + ' %';
       if (PT.ribbon) PT.ribbon.update();
     },
-    setSaveState(t) { if (this.els.save) this.els.save.textContent = t; },
+    setSaveState(t, alert) {
+      const E = this.els.save;
+      if (!E) return;
+      if (E.textContent !== t) E.textContent = t;
+      E.title = t; // el texto puede quedar cortado
+      E.classList.toggle('alert', !!alert);
+    },
     updateLayout() {
       const s = app().settings, E = this.els;
       E.rulerWrap.hidden = !s.ruler;

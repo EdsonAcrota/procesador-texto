@@ -553,7 +553,9 @@
       if (files.length) {
         const imgs = files.filter((f) => /^image\//.test(f.type));
         if (imgs.length) { this.setSel(O.caret(pos)); this.app.insertImageFiles(imgs); return; }
-        this.app.run('openFile', files[0]);
+        const item = Array.from(dt.items || []).find((x) => x.kind === 'file');
+        // solo se puede pedir durante el evento: permite guardar después en ese mismo archivo
+        this.app.run('openFile', { file: files[0], handle: item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle() : null });
         return;
       }
       const drag = this._drag;

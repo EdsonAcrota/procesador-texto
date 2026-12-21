@@ -1,6 +1,7 @@
 /* Analizador XML ligero (sin DOMParser, para que funcione igual en el navegador y en Node).
    Normaliza los prefijos de los espacios de nombres conocidos de Office (w:, r:, a:, wp:, pic:, v:, m:…)
-   aunque el archivo use otros. Nodo: {n: nombre, a: atributos, c: hijos} o {t: texto}. */
+   aunque el archivo use otros. Nodo: {n: nombre, a: atributos, c: hijos} o {t: texto}. Cada elemento guarda además
+   su lugar en el texto: s y e (inicio y fin), i y j (inicio y fin de su contenido). */
 (function (root) {
   'use strict';
   const PT = root.PT;
@@ -61,8 +62,8 @@
       }
       if (c1 === '/') {
         const e = s.indexOf('>', lt);
-        if (stack.length > 1) { stack.pop(); nsStack.pop(); }
         i = e < 0 ? len : e + 1;
+        if (stack.length > 1) { const closed = stack.pop(); closed.j = lt; closed.e = i; nsStack.pop(); }
         continue;
       }
       // etiqueta de apertura
@@ -92,7 +93,7 @@
       }
       const scope = Object.create(nsStack[nsStack.length - 1]);
       for (const [an, v] of rawAttrs) { if (an === 'xmlns') scope[''] = v; else if (an.startsWith('xmlns:')) scope[an.slice(6)] = v; }
-      const node = { n: canon(qname, scope, false), a: {}, c: [] };
+      const node = { n: canon(qname, scope, false), a: {}, c: [], s: lt, i: j, j, e: j };
       for (const [an, v] of rawAttrs) if (an !== 'xmlns' && !an.startsWith('xmlns:')) node.a[canon(an, scope, true)] = v;
       stack[stack.length - 1].c.push(node);
       if (!selfClose) { stack.push(node); nsStack.push(scope); }
