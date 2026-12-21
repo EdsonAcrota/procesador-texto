@@ -430,7 +430,8 @@
       }
       // el salto de sección va en el último trozo que quede
       const early = many && it.ids.slice(it.ids.indexOf(b.id) + 1).some((id) => this.doc.block(id));
-      return open + this.pPr(it, old, b, this.pageBreak(it, b), false, early) + this.bookmarkXml(b.id) + before + lead + this.runs(it, { id: b.id, runs: mid.runs, off: mid.off }) + trail + after + '</w:p>';
+      const done = open + this.pPr(it, old, b, this.pageBreak(it, b), false, early) + this.bookmarkXml(b.id) + before + lead + this.runs(it, { id: b.id, runs: mid.runs, off: mid.off }) + trail + after + '</w:p>';
+      return PT.math.alone(b) && PT.math.alone(old) && !same(old.al, b.al) ? done.replace(/(<m:oMathPara>)(<m:oMathParaPr>[\s\S]*?<\/m:oMathParaPr>|<m:oMathParaPr\/>)?/, () => '<m:oMathPara>' + K.mathParaPr(this.doc, b)) : done;
     }
     // propiedades del párrafo: las que no cambiaron se copian del original
     pPr(it, old, b, pb, fresh, noSect) {
@@ -525,7 +526,7 @@
         // fila nueva: con el aspecto de la fila vecina si tiene las mismas celdas
         const mate = !tr && r > 0 ? t.rows[r - 1] : !tr && t.rows[r + 1] ? t.rows[r + 1] : null, mateTr = mate && it.rows.get(mate.id);
         const like = mateTr && mate.cells.every((c, i) => !!c.mh === !!x.cells[i].mh);
-        let s = (tr ? this.part.text.slice(tr.s, tr.i) : '<w:tr>') + rowPr(tr || (like ? mateTr : null), x, tr ? o : like ? { h: x.h ? null : mate.h, hd: null } : null, true);
+        let s = (tr ? this.part.text.slice(tr.s, tr.i) : '<w:tr>') + rowPr(tr || (like ? mateTr : null), x, tr ? o : like ? { h: x.h ? null : mate.h, hd: x.hd ? null : mate.hd } : null, true);
         x.cells.forEach((c, i) => { if (!c.mh) s += cell(r, i, like ? it.cells.get(mate.cells[i].id) : null, like ? oldCells.get(mate.cells[i].id) : null); });
         return s + '</w:tr>';
       };
@@ -885,8 +886,8 @@
     const get = async (path) => {
       if (!path || !z.has(path)) return null;
       if (o.parts[path]) return o.parts[path];
-      const text = await z.text(path);
-      return (o.parts[path] = { path, text, root: X.root(X.parse(text)), rels: {}, items: new Map(), dir: path.replace(/[^/]*$/, '') });
+      const { text, root } = K.openRoot(await z.text(path));
+      return (o.parts[path] = { path, text, root, rels: {}, items: new Map(), dir: path.replace(/[^/]*$/, '') });
     };
     for (const k of ['styles', 'numbering', 'settings', 'comments', 'commentsExtended', 'footnotes']) src[k] = await get(partOf(o, new RegExp('/' + k + '$')));
     const core = /<Relationship\b[^>]*core-properties"[^>]*>/.exec(src.rels['_rels/.rels'] || ''), target = core && /\sTarget="([^"]+)"/.exec(core[0]);
@@ -912,5 +913,28 @@
     throw new Error('No se pudo preparar el documento.');
   }
 
-  PT.keep = { attach, write };
+  // ================================================================ documentos guardados en el navegador
+  // Se guarda el .docx original una vez; al reabrir se vuelve a leer con los mismos identificadores y se enlaza.
+  const idsOf = (o) => Array.from(o.was.blocks.keys()).join(' ');
+  function pack(doc) {
+    const o = doc.origin;
+    return o && o.bytes && !o.locked ? { bytes: o.bytes, seed: o.seed, ids: idsOf(o), title: o.was.meta.title } : null;
+  }
+  async function restore(doc, saved) {
+    if (!saved || !saved.bytes) return false;
+    const o = (await PT.docx.read(saved.bytes, saved.seed)).origin;
+    if (!o || idsOf(o) !== saved.ids) return false;
+    o.was.meta.title = saved.title;
+    // los objetos sin tocar se reconocen por identidad: se vuelven a usar los del original
+    O.eachPara(doc, (p) => {
+      const old = o.was.blocks.get(p.id), had = new Map();
+      if (!old || old.t !== 'p') return;
+      for (const r of old.runs) if (r.o) had.set(JSON.stringify(r.o), r.o);
+      if (had.size) p.runs = p.runs.map((r) => (r.o && had.has(JSON.stringify(r.o)) ? { o: had.get(JSON.stringify(r.o)), m: r.m } : r));
+    });
+    doc.origin = o;
+    return true;
+  }
+
+  PT.keep = { attach, write, pack, restore };
 })(typeof window !== 'undefined' ? window : globalThis);

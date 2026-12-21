@@ -59,7 +59,7 @@
       if (r.o) {
         if (r.o.k === 'img') parts.push({ t: '![' + mdEsc(r.o.alt || '') + '](' + (r.o.src || '') + ')', m: M.EMPTY, raw: true });
         else if (r.o.k === 'fn') parts.push({ t: '[^' + (notes.get(r.o.id) || '?') + ']', m: M.EMPTY, raw: true });
-        else if (r.o.k === 'eq') parts.push({ t: '$' + (r.o.tex || '') + '$', m: M.EMPTY, raw: true });
+        else if (r.o.k === 'eq') { const q = runs.length === 1 ? '$$' : '$'; parts.push({ t: q + (r.o.tex || '') + q, m: M.EMPTY, raw: true }); }
         else parts.push({ t: mdEsc(C.atomText(doc, r.o)), m: r.m, raw: true });
         continue;
       }
@@ -144,6 +144,7 @@
       while (i < s.length) {
         const ch = s[i], rest = s.slice(i);
         let mm;
+        if ((ch === '$' || (ch === '\\' && /[([]/.test(s[i + 1]))) && (mm = PT.math.find(s.slice(0, i).slice(-1) + rest)[0]) && mm.from === (i ? 1 : 0)) { flush(); runs.push({ o: Object.freeze({ k: 'eq', tex: mm.tex }), m: M.EMPTY }); i += mm.to - mm.from; continue; }
         if (ch === '\\' && i + 1 < s.length && /[\\`*_[\]{}()#+\-.!<>|~$]/.test(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
         if (ch === '`' && (mm = /^(`+)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { flush(); push(mm[2].trim(), Object.assign({}, m, { ff: 'Consolas', hl: '#eef0f3' })); i += mm[0].length; continue; }
         if (ch === '!' && (mm = /^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/.exec(rest))) { flush(); runs.push({ o: Object.freeze({ k: 'img', src: mm[2], w: 240, h: 160, alt: mm[1], auto: true }), m: M.EMPTY }); i += mm[0].length; continue; }
@@ -151,7 +152,6 @@
         if (ch === '[' && (mm = /^\[((?:[^\]\\]|\\.)*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/.exec(rest))) { flush(); walk(mm[1], Object.assign({}, m, { ln: mm[2] })); i += mm[0].length; continue; }
         if (ch === '<' && (mm = /^<((?:https?|mailto):[^>\s]+)>/.exec(rest))) { flush(); push(mm[1], Object.assign({}, m, { ln: mm[1] })); i += mm[0].length; continue; }
         if (ch === '<' && (mm = /^<br\s*\/?>/i.exec(rest))) { buf += '\n'; i += mm[0].length; continue; }
-        if (ch === '$' && (mm = /^\$([^$\n]+)\$/.exec(rest))) { flush(); runs.push({ o: Object.freeze({ k: 'eq', tex: mm[1] }), m: M.EMPTY }); i += mm[0].length; continue; }
         if ((ch === '*' || ch === '_' || ch === '~') && (mm = /^(\*\*\*|___)(?=\S)([\s\S]*?\S)\1/.exec(rest) || /^(\*\*|__)(?=\S)([\s\S]*?\S)\1/.exec(rest) || /^(~~)(?=\S)([\s\S]*?\S)~~/.exec(rest) || /^(\*|_)(?=\S)([\s\S]*?\S)\1(?![*_\w])/.exec(rest))) {
           if (ch === '_' && i > 0 && /\w/.test(s[i - 1])) { buf += ch; i++; continue; }
           flush();
@@ -197,6 +197,17 @@
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       let m;
+      if ((m = /^\s*(\$\$|\\\[)/.exec(line))) { // ecuación en su propia línea, también repartida en varias
+        const close = m[1] === '$$' ? '$$' : '\\]';
+        let j = i, tex = line.slice(m[0].length);
+        while (!tex.includes(close) && j + 1 < lines.length && j < i + 40 && lines[j + 1].trim()) tex += '\n' + lines[++j];
+        if (tex.trimEnd().endsWith(close) && tex.trimEnd().slice(0, -2).trim()) {
+          flushPara(); listStack.length = 0;
+          blocks.push(P.make({ al: 'center' }, [{ o: Object.freeze({ k: 'eq', tex: tex.trimEnd().slice(0, -2).trim() }), m: M.EMPTY }]));
+          i = j;
+          continue;
+        }
+      }
       if (/^\s*```/.test(line)) {
         flushPara(); listStack.length = 0;
         const code = [];

@@ -356,6 +356,7 @@
       const host = this.pagesEl;
       while (this.sheets.length > n) this.sheets.pop().el.remove();
       const nums = O.noteNumbers(doc);
+      const chapters = this.chaptersByPage(n);
       const active = app.activeHost; // historia que se está editando (encabezado, pie o nota)
       for (let k = 0; k < n; k++) {
         let sh = this.sheets[k];
@@ -377,12 +378,12 @@
         for (const [part, key] of [['hdr', first ? 'hdr1' : 'hdr'], ['ftr', first ? 'ftr1' : 'ftr']]) {
           const box = sh[part];
           box.dataset.story = key;
-          if (active && box.contains(active.el)) { active.view.pageNo = pageNo; active.view.pageCount = pageCount; continue; }
+          if (active && box.contains(active.el)) { active.view.pageNo = pageNo; active.view.pageCount = pageCount; active.view.chapter = chapters[k]; continue; }
           const list = doc.storyList(key) || [];
-          const sig = key + '|' + pageNo + '/' + pageCount + '|' + this.app.styleGen;
+          const sig = key + '|' + pageNo + '/' + pageCount + '|' + chapters[k] + '|' + this.app.styleGen;
           if (sh.sig[part] === sig && sameRefs(sh.sig[part + 'Refs'], list)) continue;
           sh.sig[part] = sig; sh.sig[part + 'Refs'] = list.slice();
-          const rv = { doc, map: new Map(), markers: O.listMarkers(doc, key), notes: new Map(), pageNo, pageCount };
+          const rv = { doc, map: new Map(), markers: O.listMarkers(doc, key), notes: new Map(), pageNo, pageCount, chapter: chapters[k] };
           box.replaceChildren(...list.map((b) => V.renderBlock(b, rv)));
           box.classList.toggle('empty', !list.some((b) => b.t !== 'p' || b.runs.length));
         }
@@ -405,6 +406,23 @@
           sh.wm.style.transform = 'translate(-50%, -50%) rotate(' + (wm.diag === false ? 0 : -45) + 'deg)';
         }
       }
+    }
+    // título 1 que corresponde a cada página: el primero que empieza en ella o el último anterior (como STYLEREF en Word);
+    // antes del primero, el que viene después
+    chaptersByPage(n) {
+      const out = new Array(n).fill(''), doc = this.doc;
+      if (!['hdr', 'ftr', 'hdr1', 'ftr1'].some((s) => doc.parasOf(s).some((id) => doc.block(id).runs.some((r) => r.o && r.o.f === 'chapter')))) return out;
+      const start = doc.page.start || 1;
+      const heads = V.tocEntries(doc, 1);
+      let last = heads.length ? heads[0].text : '', k = 0;
+      for (const e of heads) {
+        const page = Math.max(0, (this.pageOfId(e.id) || start) - start);
+        while (k < page && k < n) { if (!out[k]) out[k] = last; k++; }
+        if (k < n && !out[k]) out[k] = e.text;
+        last = e.text;
+      }
+      for (; k < n; k++) if (!out[k]) out[k] = last;
+      return out;
     }
     // números de página y total en el cuerpo, e índices
     fillPageFields() {

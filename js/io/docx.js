@@ -7,7 +7,7 @@
   const xe = X.esc;
   const XHDR = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
   const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-  const NS = 'xmlns:w="' + W_NS + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const NS = 'xmlns:w="' + W_NS + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
   const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
   const CT = 'application/vnd.openxmlformats-officedocument.';
   const twip = (pt) => Math.round((pt || 0) * 20);
@@ -160,7 +160,7 @@
     }
     return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/>' + docPr + '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' + graphic + '</wp:inline></w:drawing></w:r>';
   }
-  const FIELD = { page: ' PAGE ', pages: ' NUMPAGES ', date: ' DATE \\@ "d \'de\' MMMM \'de\' yyyy" ', time: ' TIME \\@ "HH:mm" ', title: ' TITLE ', author: ' AUTHOR ', words: ' NUMWORDS ' };
+  const FIELD = { page: ' PAGE ', pages: ' NUMPAGES ', date: ' DATE \\@ "d \'de\' MMMM \'de\' yyyy" ', time: ' TIME \\@ "HH:mm" ', title: ' TITLE ', author: ' AUTHOR ', words: ' NUMWORDS ', chapter: ' STYLEREF 1 ' };
   function atomXml(ctx, part, o, m) {
     const doc = ctx.doc;
     switch (o.k) {
@@ -177,12 +177,15 @@
         const instr = o.f === 'var' ? ' DOCVARIABLE "' + String(o.name || '').replace(/"/g, '') + '" ' : FIELD[o.f] || ' PAGE ';
         return '<w:fldSimple w:instr="' + xe(instr) + '"><w:r>' + rPrXml(m) + '<w:t xml:space="preserve">' + xe(txt === '#' ? '1' : txt) + '</w:t></w:r></w:fldSimple>';
       }
-      case 'eq': return '<w:r>' + rPrXml(M.with(m, { ff: 'Cambria Math', i: true })) + textXml(PT.math ? PT.math.toText(o.tex) : o.tex || '') + '</w:r>';
+      case 'eq': return PT.math.toOMML(o.tex, rPrXml(M.with(m, { ff: 'Cambria Math', b: null, i: null })).replace(/<\/?w:rPr>/g, ''));
       default: { const t = PT.convert ? PT.convert.atomText(doc, o) : ''; return t ? '<w:r>' + rPrXml(m) + textXml(t) + '</w:r>' : ''; }
     }
   }
+  const mathParaPr = (doc, p) => '<m:oMathParaPr><m:jc m:val="' + (p.al || (doc.style(p.st || 'normal').p || {}).al || 'left').replace('justify', 'left') + '"/></m:oMathParaPr>';
   function runsXml(ctx, part, p) {
     let out = '', pos = p.off || 0, link = null, linkBuf = '';
+    // una ecuación sola en su párrafo va en su propia línea, a tamaño completo
+    const whole = ctx.doc.block(p.id) || p, alone = PT.math.alone(whole);
     const flushLink = () => {
       if (!link) return;
       if (link[0] === '#') { const bm = ctx.bookmarks.get(link.slice(1)); out += bm ? '<w:hyperlink w:anchor="' + bm.name + '" w:history="1">' + linkBuf + '</w:hyperlink>' : linkBuf; }
@@ -199,7 +202,8 @@
       const kept = r.o && ctx.keptAtom ? ctx.keptAtom(r) : null;
       if (kept) x = kept;
       else if (r.o) x = atomXml(ctx, part, r.o, M.without(m, ['ln', 'cm', 'ins', 'del']));
-      else x = '<w:r>' + rPrOf(ctx, M.without(m, ['ln', 'cm', 'ins', 'del']), m, m.ln ? 'Hyperlink' : null) + textXml(r.x, !!m.del) + '</w:r>';
+      if (!r.o) x = '<w:r>' + rPrOf(ctx, M.without(m, ['ln', 'cm', 'ins', 'del']), m, m.ln ? 'Hyperlink' : null) + textXml(r.x, !!m.del) + '</w:r>';
+      else if (!kept && alone) x = '<m:oMathPara>' + mathParaPr(ctx.doc, whole) + x + '</m:oMathPara>';
       if (m.del) { const s = O.stampInfo(m.del); x = '<w:del w:id="' + ctx.revId++ + '" w:author="' + xe(s.by || 'Autor') + '" w:date="' + isoW(s.at) + '">' + x.replace(/<w:t /g, '<w:delText ').replace(/<\/w:t>/g, '</w:delText>') + '</w:del>'; }
       else if (m.ins) { const s = O.stampInfo(m.ins); x = '<w:ins w:id="' + ctx.revId++ + '" w:author="' + xe(s.by || 'Autor') + '" w:date="' + isoW(s.at) + '">' + x + '</w:ins>'; }
       const ln = m.ln && !r.o ? m.ln : m.ln && r.o && r.o.k === 'img' ? m.ln : null;
@@ -384,12 +388,9 @@
   // lo que se ve aquí y no queda igual en el archivo de Word
   function lossy(doc) {
     const objects = (stories) => { const out = []; const walk = (list) => { for (const b of list || []) { if (b.t === 'p') { for (const r of b.runs) if (r.o) out.push(r.o); } else if (b.t === 'table') for (const row of b.rows) for (const c of row.cells) walk(c.blocks); } }; stories.forEach(walk); return out; };
-    const was = doc.origin && !doc.origin.locked ? doc.origin.was : null;
-    const kept = new Set(was ? objects(Object.values(was.stories).concat(Object.values(was.notes))).filter((o) => o.k === 'eq').map((o) => o.tex) : []);
     const now = objects(doc.stories().map((s) => doc.storyList(s))), out = [];
     if (doc.page.wm) out.push('la marca de agua');
     if (doc.page.color) out.push('el color de página');
-    if (now.some((o) => o.k === 'eq' && !kept.has(o.tex))) out.push('las ecuaciones nuevas (quedan como texto)');
     if (now.some((o) => o.k === 'chip')) out.push('las fichas inteligentes (quedan como texto)');
     return out;
   }
@@ -490,7 +491,7 @@
     [/^(title|t[ií]tulo)$/, () => 'title'], [/^(subtitle|subt[ií]tulo)$/, () => 'subtitle'],
     [/^(quote|cita|intense quote|cita destacada)$/, () => 'quote'], [/^(no spacing|sin espaciado)$/, () => 'nospace'],
     [/^(caption|descripci[oó]n|epígrafe)$/, () => 'caption'], [/^(footnote text|texto nota pie|texto de nota al pie|endnote text)$/, () => 'fnote'],
-    [/^(header|footer|encabezado|pie de p[aá]gina)$/, () => 'hf'], [/^(normal|list paragraph|p[aá]rrafo de lista|normal \(web\)|body text|texto independiente)$/, () => 'normal'],
+    [/^(header|footer|encabezado|pie de p[aá]gina)$/, () => 'hf'], [/^(normal|list paragraph|p[aá]rrafo de lista|normal \(web\))$/, () => 'normal'],
     [/^(c[oó]digo|code|html preformatted|html con formato previo|plain text|texto sin formato)$/, () => 'code'],
   ];
   function mapStyleName(name) {
@@ -813,6 +814,9 @@
       // el índice (campo TOC) se sustituye por el bloque de índice automático
       if (ctx.tocPending && !ctx.tocPending.done) { ctx.tocPending.done = true; const toc = { t: 'toc', id: PT.uid('c'), lv: ctx.tocPending.lv, title: null }; st.toc = note({ kind: 'toc', nodes: [pn], ids: [toc.id] }); out.push(toc); }
       else if (st.toc && (inTocBefore || st.tocSkip)) st.toc.nodes.push(pn);
+      // Word alinea por su cuenta la ecuación que ocupa su propia línea (centrada si no dice otra cosa)
+      const mathPara = PT.math.alone({ t: 'p', runs }) && X.find(pn, 'm:oMathPara');
+      if (mathPara) { const jc = X.attr(X.find(mathPara, 'm:jc'), 'm:val') || 'center'; p0.al = jc === 'left' || jc === 'right' ? jc : 'center'; if (p0.al === (doc.style(p0.st || 'normal').p.al || 'left')) delete p0.al; }
       // marcas de la marca de párrafo
       const pm = pPr ? readRPr(ctx, X.kid(pPr, 'w:rPr')) : {};
       if (Object.keys(pm).length && !runs.length) p0.pm = cleanMarks(pm, doc.style(p0.st || 'normal').r);
@@ -882,7 +886,7 @@
           case 'w:sdt': { const c = X.kid(n, 'w:sdtContent'); if (c) inlineFrom(c.c, inh, cr); break; }
           case 'w:smartTag': case 'w:customXml': case 'w:dir': case 'w:bdo': inlineFrom(n.c, inh, cr); break;
           case 'mc:AlternateContent': { const ch = X.kid(n, 'mc:Choice') || X.kid(n, 'mc:Fallback'); if (ch) inlineFrom(ch.c, inh, cr); break; }
-          case 'm:oMathPara': case 'm:oMath': { const tex = X.findAll(n, 'm:t').map((t) => X.text(t)).join(''); if (tex) push(cr, { o: { k: 'eq', tex }, m: inh }); break; }
+          case 'm:oMathPara': case 'm:oMath': { const tex = PT.math.fromOMML(n, X); if (tex) push(cr, { o: { k: 'eq', tex }, m: inh }); break; }
           default: break;
         }
       }
@@ -897,6 +901,7 @@
         case 'TITLE': return { k: 'fld', f: 'title' };
         case 'AUTHOR': return { k: 'fld', f: 'author' };
         case 'NUMWORDS': return { k: 'fld', f: 'words' };
+        case 'STYLEREF': return /^\s*STYLEREF\s+"?(1|heading 1|título 1)"?\s*(\\|$)/i.test(instr) ? { k: 'fld', f: 'chapter' } : null;
         case 'DOCVARIABLE': { const nm = (/^\s*\w+\s+"?([^"\\]+?)"?\s*(\\|$)/.exec(instr) || [])[1]; return nm ? { k: 'fld', f: 'var', name: nm.trim() } : null; }
         default: return null;
       }
@@ -1059,11 +1064,19 @@
         const v = e && X.attr(e, 'w:val');
         if (e && v && v !== 'nil' && v !== 'none') bd = PT.round((+X.attr(e, 'w:sz') || 4) / 8, 2) + ' ' + (v === 'double' ? 'double' : /dot/.test(v) ? 'dotted' : /dash/.test(v) ? 'dashed' : 'solid') + ' ' + (colorOf(ctx, e) || '#000000');
       } else if (tblStyle && /grid|cuadr/i.test(tblStyle + ' ' + ((ctx.styles[tblStyle] || {}).name || ''))) bd = '0.5 solid #000000';
+      // bordes puestos celda a celda: si todas los tienen por los cuatro lados son los de la tabla; si no, cada una guarda los suyos
+      let cellBorders = null;
       if (!bd) {
-        // bordes de las celdas: si la primera celda tiene, se usan para toda la tabla
-        const tc0 = X.find(tn, 'w:tcBorders');
-        const e = tc0 && (X.kid(tc0, 'w:top') || X.kid(tc0, 'w:bottom'));
-        if (e && X.attr(e, 'w:val') && !/nil|none/.test(X.attr(e, 'w:val'))) bd = PT.round((+X.attr(e, 'w:sz') || 4) / 8, 2) + ' solid ' + (colorOf(ctx, e) || '#000000');
+        const own = rowsRaw.flatMap((rr) => rr.cells).map((c) => {
+          const set = X.kid(X.kid(c.tc, 'w:tcPr'), 'w:tcBorders'), out = {};
+          for (const [k, ...tags] of [['t', 'top'], ['b', 'bottom'], ['l', 'left', 'start'], ['r', 'right', 'end']]) {
+            const e = tags.map((x) => X.kid(set, 'w:' + x)).find(Boolean), v = e && X.attr(e, 'w:val');
+            if (v && !/nil|none/.test(v)) out[k] = PT.round((+X.attr(e, 'w:sz') || 4) / 8, 2) + ' ' + (v === 'double' ? 'double' : /dot/.test(v) ? 'dotted' : /dash/.test(v) ? 'dashed' : 'solid') + ' ' + (colorOf(ctx, e) || '#000000');
+          }
+          return [c, out];
+        });
+        if (own.length && own.every(([, o]) => o.t && o.b && o.l && o.r)) bd = own[0][1].t;
+        else cellBorders = new Map(own.filter(([, o]) => Object.keys(o).length));
       }
       const t = { t: 'table', id: PT.uid('t'), cols, bd, rows: [] };
       const jc = X.val(tblPr, 'w:jc');
@@ -1083,6 +1096,7 @@
               if (c.tc) item.cells.set(cell.id, c.tc);
               if (c.vmerge === 'cont' && r > 0) cell.mv = true;
               else cell.blocks = c.blocks && c.blocks.length ? c.blocks : [PT.para.make()];
+              if (cellBorders && cellBorders.has(c)) cell.bd = cellBorders.get(c);
               if (c.bg) cell.bg = c.bg;
               if (c.va) cell.va = c.va;
             } else cell.mh = true;
@@ -1102,14 +1116,22 @@
     return { blocksFrom, st };
   }
 
+  // una parte vacía escrita como <w:comments …/> se abre para poder añadirle contenido al guardar
+  function openRoot(text) {
+    if (!text) return null;
+    let root = X.root(X.parse(text));
+    if (root && text.slice(root.s, root.e).endsWith('/>')) { text = text.slice(0, root.e - 2) + '></' + root.n + '>' + text.slice(root.e); root = X.root(X.parse(text)); }
+    return { text, root };
+  }
   async function readPart(ctx, path) {
     const z = ctx.z;
-    const text = await z.text(path);
-    if (!text) return null;
+    const part = openRoot(await z.text(path));
+    if (!part) return null;
+    const text = part.text;
     const dir = path.replace(/[^/]*$/, '');
     const rels = parseRels(await z.text(dir + '_rels/' + path.slice(dir.length) + '.rels'));
     const media = await loadMedia(z, rels, dir);
-    const root = X.root(X.parse(text));
+    const root = part.root;
     const src = (ctx.parts[path] = { path, text, root, rels, dir, items: new Map() });
     return { root, rels, media, dir, src };
   }
@@ -1121,7 +1143,15 @@
     for (const x of item ? item.rprs : []) x.from = Math.max(0, x.from - n);
   }
 
-  async function read(buf) {
+  async function read(buf, seed) {
+    seed = PT.uid.start(seed);
+    try {
+      const doc = await readDoc(buf);
+      if (doc.origin) Object.assign(doc.origin, { bytes: buf, seed });
+      return doc;
+    } finally { PT.uid.stop(); }
+  }
+  async function readDoc(buf) {
     const sig = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
     if (sig[0] === 0xd0 && sig[1] === 0xcf) throw new Error('El archivo tiene contraseña o es un .doc antiguo. Ábrelo en Word y guárdalo como .docx sin contraseña.');
     const z = PT.zip.unzip(buf);
@@ -1278,6 +1308,6 @@
     ext, lossy,
     write, read,
     // piezas que comparte js/io/keep.js
-    kit: { WCtx, prepareImages, blocksXml, blockXml, runsXml, pPrXml, rPrXml, tcPrXml, cellEnd, tblBordersXml, styleXml, stylePPr, styleIdOf, EXTRA_STYLES, mapStyleName, abstractNumXml, noteXml, commentXml, relsXml, joinPath, NOTE_SEPARATORS, twip, isoW, XHDR, NS, W_NS, REL, CT },
+    kit: { WCtx, openRoot, mathParaPr, prepareImages, blocksXml, blockXml, runsXml, pPrXml, rPrXml, tcPrXml, cellEnd, tblBordersXml, styleXml, stylePPr, styleIdOf, EXTRA_STYLES, mapStyleName, abstractNumXml, noteXml, commentXml, relsXml, joinPath, NOTE_SEPARATORS, twip, isoW, XHDR, NS, W_NS, REL, CT },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

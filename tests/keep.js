@@ -271,7 +271,7 @@ module.exports = async function (PT, check, ok) {
     const d = await open(P(t('A') + eq) + sect());
     check('un documento de Word no pierde nada', PT.docx.lossy(d), []);
     d.tx('x', () => { O.insertAtom(d, O.caret({ id: id(d, 0), off: 0 }), { k: 'eq', tex: 'c' }); d.set(['page', 'color'], '#ff0000'); d.set(['page', 'wm'], { text: 'BORRADOR' }); O.insertAtom(d, O.caret({ id: id(d, 0), off: 0 }), { k: 'chip', c: 'cb', v: true }); });
-    check('avisa de lo que no se guarda igual', PT.docx.lossy(d), ['la marca de agua', 'el color de página', 'las ecuaciones nuevas (quedan como texto)', 'las fichas inteligentes (quedan como texto)']);
+    check('avisa de lo que no se guarda igual', PT.docx.lossy(d), ['la marca de agua', 'el color de página', 'las fichas inteligentes (quedan como texto)']);
   }
   {
     // documentos que no se deben tocar

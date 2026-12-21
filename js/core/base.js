@@ -145,9 +145,13 @@
   PT.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   PT.clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
   PT.uid = (() => {
-    let n = 0;
-    const seed = Math.floor(Math.random() * 46655).toString(36);
-    return (p) => (p || 'x') + seed + (++n).toString(36);
+    const all = { seed: Math.floor(Math.random() * 46655).toString(36), n: 0 };
+    let cur = all;
+    const uid = (p) => (p || 'x') + cur.seed + (++cur.n).toString(36);
+    // identificadores repetibles: leer dos veces el mismo .docx con la misma semilla da los mismos (ver keep.js)
+    uid.start = (seed) => { cur = { seed: seed || uid('') + '_', n: 0 }; return cur.seed; };
+    uid.stop = () => { cur = all; };
+    return uid;
   })();
   // Quita acentos conservando la ñ (para buscar sin distinguir tildes).
   PT.fold = function (s) {

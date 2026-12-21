@@ -112,6 +112,37 @@ window.addEventListener('load', async () => {
       check('Android exporta con su selector', window.exported.name, 'Obra.docx');
       const sent = Uint8Array.from(window.exported.chunks.flatMap(c => Array.from(decode(c))));
       result.files.push([encode(sent), 'Informe de obra 1']);
+    } else if (step === 5) {
+      const shape = () => a.doc.body.map(b => (b.runs || []).map(r => r.o ? `[${r.o.tex || r.o.f}]` : r.x).join(''));
+      const write = text => { for (const c of text) a.editor.typeText(c); };
+      a.settings.template = 'uni';
+      await files.newDoc();
+      check('documento nuevo con la plantilla predeterminada', [shape()[0], a.doc.meta.title], ['UNIVERSIDAD NACIONAL DE INGENIERÍA', 'Título del informe']);
+      await until(() => document.querySelectorAll('.pt-hdr').length > 2, 'páginas');
+      check('el encabezado sigue al capítulo', /1\. INTRODUCCIÓN/.test(document.querySelectorAll('.pt-hdr')[2].innerText), true);
+      a.settings.template = 'blank';
+      await files.newDoc();
+      a.focusEditor(true);
+      write('Con $x_1$ y $100. ');
+      check('$…$ se convierte al cerrar', shape(), ['Con [x_1] y $100. ']);
+      write('$$\\frac{a}{b}$$');
+      write('Fin');
+      check('$$…$$ va centrada en su línea', [shape(), a.doc.body[1].al], [['Con [x_1] y $100. ', '[\\frac{a}{b}]', 'Fin'], 'center']);
+      check('se dibuja a tamaño completo', document.querySelectorAll('.pt-canvas math[displaystyle] mfrac').length, 1);
+      a.run('undo'); a.run('undo');
+      check('deshacer devuelve lo escrito', shape().length, 1);
+      a.run('redo'); a.run('redo');
+      a.doc.tx('t', () => PT.ops.insertText(a.doc, PT.ops.caret(a.doc.endPos('body')), ' \\(\\alpha\\)'));
+      a.refresh();
+      a.run('latexToEq');
+      check('convertir el LaTeX pegado', shape()[2], 'Fin [\\alpha]');
+      // al reabrir desde el navegador se conserva el .docx de partida
+      await files.fromTemplate('uni');
+      await a.saveNow();
+      const id = files.currentId;
+      await files.fromTemplate('blank');
+      await files.openStored(id);
+      check('la plantilla sobrevive al guardado en el navegador', !!a.doc.origin, true);
     } else {
       const folder = await navigator.storage.getDirectory();
       const name = 'Obra.docx';

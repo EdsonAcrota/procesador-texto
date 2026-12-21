@@ -126,7 +126,7 @@ def run(browser, folder):
 
 
 def run_steps(browser, folder, target, port):
-    for step in range(5):
+    for step in range(6):
         url = target.as_uri() if step == 0 else f'http://127.0.0.1:{port}/index.html?step={step}'
         args = [browser, '--headless', '--disable-background-networking', '--no-first-run',
                 '--no-default-browser-check', '--disable-extensions', '--disable-gpu',

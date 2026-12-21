@@ -331,7 +331,7 @@
         el = sh && sh[part];
       }
       if (!el) return;
-      const view = new V.StoryView(doc, story, el, { pageNo: 1, pageCount: this.layout.count });
+      const view = new V.StoryView(doc, story, el, { pageNo: 1, pageCount: this.layout.count, chapter: this.layout.chaptersByPage(1)[0] });
       el.replaceChildren();
       view.render();
       el.classList.add('pt-editing');
@@ -849,6 +849,17 @@
     symbol() { PT.dlg.symbols(); },
     emoji() { PT.dlg.symbols('emoji'); },
     equation() { PT.dlg.equation(); },
+    // convierte el LaTeX escrito como texto: en la selección o, si no hay, en todo el documento
+    latexToEq() {
+      const sel = this.sel(), ids = sel && !O.isCollapsed(sel) ? O.paraIds(this.doc, sel) : null;
+      let n = 0;
+      const texts = [];
+      O.eachPara(this.doc, (p) => { if (!ids || ids.includes(p.id)) texts.push(this.doc.paraText(p.id)); });
+      if (texts.some((t) => /\$|\\[([]/.test(t))) {
+        this.edit('Convertir LaTeX en ecuaciones', () => { n = PT.math.convert(this.doc, ids); const h2 = sel && this.doc.block(sel.a.id) ? { id: sel.a.id, off: 0 } : this.doc.endPos('body'); return O.caret(h2); });
+      }
+      ui.toast(n ? (n === 1 ? 'Se convirtió 1 ecuación.' : 'Se convirtieron ' + n + ' ecuaciones.') : 'No hay LaTeX por convertir' + (ids ? ' en la selección' : '') + '. Debe ir entre $…$, $$…$$, \\(…\\) o \\[…\\].');
+    },
     headerFooter(part) { if (this.layout.pageless) { this.settings.pageless = false; C.pageless.call(this, false); } this.editStory(part || 'hdr'); },
     pageNumbers() { PT.dlg.pageNumbers(); },
     pageSetup() { PT.dlg.pageSetup(); },
@@ -959,7 +970,7 @@
     tableProps() { const t = this.tableCtx(); if (!t) { ui.toast('Coloca el cursor dentro de una tabla.'); return; } PT.dlg.tableProps(t); },
     cellColor(c) { this.tableCmd('cellProps', { patch: { bg: c || null } }); },
     cellAlign(v) { this.tableCmd('cellProps', { patch: { va: v === 'top' ? null : v } }); },
-    tableBorders(on) { this.tableCmd('props', { bd: on ? '0.5 solid #000000' : null }); },
+    tableBorders(on) { this.tableCmd('props', { bd: on ? '0.5 solid #000000' : null, cells: true }); },
   });
   for (const k of ['bold', 'italic', 'underline', 'strike', 'sup', 'sub', 'font', 'fontSize', 'fontColor', 'highlight', 'smallCaps', 'allCaps']) {
     const f = C[k];
@@ -1009,7 +1020,7 @@
         T('Índice', 'toc', () => this.cmd('insertToc'), 'indice tabla contenido'),
         T('Nota al pie', 'footnote', () => this.cmd('footnote'), 'nota pie'),
         T('Salto de página', 'pageBreak', () => this.cmd('pageBreak'), 'salto pagina'),
-        T('Ecuación…', 'equation', () => this.cmd('equation'), 'ecuacion formula matematica'),
+        T('Ecuación…', 'equation', () => this.cmd('equation'), 'ecuacion formula matematica latex'),
         T('Símbolo…', 'symbol', () => this.cmd('symbol'), 'simbolo caracter'),
         T('Emoji…', 'emoji', () => this.cmd('emoji'), 'emoji'),
         T('Título 1', 'header', () => this.cmd('style', 'h1'), 'titulo encabezado'),

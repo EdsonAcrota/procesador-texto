@@ -82,7 +82,21 @@
       if (!data || !data.json) return null;
       this.currentId = id;
       this._lastAutoVersion = Date.now();
-      return PT.Doc.fromJSON(data.json);
+      return this.fromStore(id, data.json);
+    },
+    // un documento que partió de un .docx guarda ese original una vez, para seguir conservando lo que el editor no muestra
+    async fromStore(id, json) {
+      const doc = PT.Doc.fromJSON(json);
+      try {
+        const kept = await store.get('data', 'o:' + id);
+        if (kept && await PT.keep.restore(doc, kept.origin)) this._kept = { id, origin: doc.origin };
+      } catch (e) { console.error(e); /* se guardará como documento nuevo */ }
+      return doc;
+    },
+    async keepOrigin(doc) {
+      const id = this.currentId, origin = doc.origin, saved = PT.keep.pack(doc);
+      if (!saved || (this._kept && this._kept.id === id && this._kept.origin === origin)) return;
+      if (await store.put('data', { id: 'o:' + id, origin: saved })) this._kept = { id, origin };
     },
     async autosave(doc) {
       if (!this.currentId) this.currentId = PT.uid('doc');
@@ -91,6 +105,7 @@
       doc.meta.modified = meta.modified;
       const ok1 = await store.put('data', { id: this.currentId, json });
       const ok2 = await store.put('meta', meta);
+      await this.keepOrigin(doc);
       LS().set('pt.current', this.currentId);
       // versión automática cada 15 minutos de trabajo
       if (Date.now() - this._lastAutoVersion > 15 * 60 * 1000 && doc.undoStack.length) {
@@ -109,11 +124,12 @@
       if (id === this.currentId) return;
       const data = await store.get('data', id);
       if (!data) { ui.toast('No se encontró el documento.'); return; }
+      const doc = await this.fromStore(id, data.json);
       if (!(await this.leave())) return;
       A().source = null;
       this.currentId = id;
       LS().set('pt.current', id);
-      A().setDoc(PT.Doc.fromJSON(data.json), { keepClean: true });
+      A().setDoc(doc, { keepClean: true });
       this.showState();
       ui.toast('Se abrió «' + (data.json.meta && data.json.meta.title) + '».');
     },
@@ -123,10 +139,12 @@
       const nid = PT.uid('doc'), json = PT.clone(data.json);
       json.meta.title = (json.meta.title || 'Documento') + ' (copia)';
       await store.put('data', { id: nid, json });
+      const kept = await store.get('data', 'o:' + id);
+      if (kept) await store.put('data', { id: 'o:' + nid, origin: kept.origin });
       await store.put('meta', Object.assign({}, meta, { id: nid, title: json.meta.title, modified: new Date().toISOString() }));
     },
     async deleteStored(id) {
-      await store.del('data', id); await store.del('meta', id);
+      await store.del('data', id); await store.del('data', 'o:' + id); await store.del('meta', id);
       for (const v of await store.all('vmeta')) if (v.docId === id) { await store.del('vmeta', v.id); await store.del('vdata', v.id); }
       this.refreshRecent();
     },
@@ -143,7 +161,10 @@
       if (msg) ui.toast(msg[0], msg[1]);
       return true;
     },
-    async newDoc() { if (await this.adopt(blankDoc())) A().focusEditor(true); },
+    async newDoc() {
+      const t = PT.TEMPLATES.find((x) => x.id === A().settings.template);
+      if (await this.adopt(t ? await t.build() : blankDoc())) A().focusEditor(true);
+    },
 
     // ------------------------------------------------------------ guardar en el archivo elegido
     // Un documento enlazado a su archivo no se copia en la biblioteca: el .docx es el único original.
@@ -464,7 +485,7 @@
     async fromTemplate(id) {
       const t = PT.TEMPLATES.find((x) => x.id === id);
       if (!t) return;
-      const doc = t.build();
+      const doc = await t.build();
       await this.adopt(doc, t.id === 'blank' ? null : ['Plantilla «' + t.name + '» lista: cambia los textos de ejemplo.']);
       A().focusEditor(true);
     },
@@ -580,7 +601,7 @@
       merged,
       B.h(1, 'Notas técnicas'),
       B.st('quote', '«La simplicidad es la máxima sofisticación.»'),
-      B.p('Las ecuaciones se escriben con notación LaTeX: '),
+      B.p('Las ecuaciones se escriben en LaTeX entre signos $ y en Word quedan editables:'),
       P.make({ al: 'center' }, [B.atom({ k: 'eq', tex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' })]),
       B.p('Y el código se muestra con su propio estilo:'),
       B.st('code', 'function crecimiento(t1, t2) {'),
@@ -596,6 +617,16 @@
   const para = (y0, n, w) => Array.from({ length: n }, (_, i) => [12, y0 + i * 5, i === n - 1 ? (w || 50) : 76]);
   PT.TEMPLATES = [
     { id: 'blank', name: 'Documento en blanco', desc: 'Empieza desde cero', thumb: thumb([]), build: () => { const d = blankDoc(); return d; } },
+    {
+      id: 'uni', name: 'Informe UNI – FIC', desc: 'Portada, encabezado y estilos de la Facultad de Ingeniería Civil',
+      thumb: thumb([[12, 8, 30, 2], [68, 8, 20, 2], [12, 12, 76, 0.8, '#333'], [22, 24, 56, 5, '#333'], [28, 32, 44, 4, '#333'], [30, 46, 40, 3, '#7f8a99'], [18, 58, 64, 6, '#333'], [34, 74, 32], [34, 80, 32], [38, 94, 24, 2, '#7f8a99'], [12, 116, 76, 0.8, '#333'], [12, 119, 50, 2], [84, 119, 4, 2]]),
+      // se parte del .docx original para que Word reciba sus mismos estilos, márgenes y campos
+      build: async () => {
+        const d = await PT.docx.read(PT.templateBytes('uni'));
+        d.meta.author = A().settings.author || '';
+        return d;
+      },
+    },
     {
       id: 'letter', name: 'Carta formal', desc: 'Remitente, fecha, asunto y firma', thumb: thumb([[58, 12, 30, 3, '#7f8a99'], [64, 18, 24], [64, 23, 24], [12, 34, 30], [12, 39, 26], [12, 50, 40, 3, '#3a4a66'], ...para(60, 5), ...para(90, 4), [12, 112, 24]]),
       build: () => {

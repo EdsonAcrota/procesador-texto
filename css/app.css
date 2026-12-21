@@ -300,6 +300,7 @@ hr.sep { border: 0; border-top: 1px solid var(--border-soft); margin: 10px 0; }
 .sym:hover { background: var(--accent-weak); border-color: var(--accent); }
 .sym-grid.emoji .sym { font-size: 20px; }
 .eq-input { font-family: Consolas, "Courier New", monospace; }
+.eq-warn { margin: -4px 0 8px; min-height: 1.3em; color: #b3261e; font-size: 12px; }
 .eq-preview { min-height: 56px; padding: 10px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: #000; font-size: 20px; text-align: center; overflow: auto; }
 .ver-list, .lib-list { max-height: 380px; margin-top: 8px; }
 .ver-item { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); }

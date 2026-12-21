@@ -202,7 +202,8 @@
           { label: 'Símbolos y ecuaciones', icon: 'symbol', sub: [
             { label: 'Símbolo o carácter especial…', icon: 'symbol', action: run('symbol') },
             { label: 'Emoji…', icon: 'emoji', action: run('emoji') },
-            { label: 'Ecuación…', icon: 'equation', action: run('equation') },
+            { label: 'Ecuación (LaTeX)…', icon: 'equation', action: run('equation') },
+            { label: 'Convertir LaTeX en ecuaciones', action: run('latexToEq') },
           ] },
           { label: 'Firma…', icon: 'sign', action: run('signature') },
         ]],

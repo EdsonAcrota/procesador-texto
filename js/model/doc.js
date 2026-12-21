@@ -531,7 +531,7 @@
         const cols = Array.from({ length: ncols }, (_, i) => (Array.isArray(b.cols) && b.cols[i] > 0 ? +b.cols[i] : 72));
         const t = { t: 'table', id: id(b.id, 't'), cols, rows: [] };
         for (const k of ['al', 'bd', 'pb', 'w', 'ind']) if (b[k] != null) t[k] = b[k];
-        if (!('bd' in b)) t.bd = '0.5 solid #000000';
+        if (b.bd == null) t.bd = 'bd' in b ? null : '0.5 solid #000000'; // null: sin bordes
         b.rows.forEach((row, ri) => {
           const r = { id: id(row && row.id, 'w'), cells: [] };
           if (row && row.h > 0) r.h = +row.h;

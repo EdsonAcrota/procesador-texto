@@ -256,7 +256,8 @@
       { cap: 'Símbolos', items: [
         { l: 'Símbolo', i: 'symbol', c: 'symbol', t: 'Símbolos y caracteres especiales' },
         { l: 'Emoji', i: 'emoji', c: 'emoji', t: 'También escribiendo :palabra' },
-        { l: 'Ecuación', i: 'equation', c: 'equation', t: 'Notación LaTeX' },
+        { l: 'Ecuación', i: 'equation', c: 'equation', t: 'Notación LaTeX. También escribiendo $x^2$ en el texto' },
+        { l: 'Convertir LaTeX', i: 'equation', c: 'latexToEq', t: 'Convierte en ecuaciones el LaTeX escrito en el texto entre $…$, $$…$$, \\(…\\) o \\[…\\] (en la selección o en todo el documento)' },
       ] },
       { cap: 'A mano', gi: 'pen', pri: -1, items: [
         { l: 'Dibujo', i: 'pen', c: 'drawing', t: 'Dibuja con el ratón, el dedo o un lápiz' },

@@ -63,12 +63,29 @@ aquí no se ve (cuadros de texto, formas, gráficos, secciones, tabulaciones, es
 Los documentos firmados, protegidos contra cambios o en una variante poco común del formato no se sobrescriben nunca:
 se pueden editar y guardar con otro nombre, avisando de lo que no pasa al archivo nuevo. Si un cambio no se puede
 aplicar sin estropear el archivo, no se guarda y se explica. Si usas algo que Word no guarda igual (marca de agua,
-color de página, ecuaciones nuevas, fichas inteligentes), se avisa una vez.
+color de página, fichas inteligentes), se avisa una vez.
 
 **Firefox, Safari y móviles** no permiten escribir en el archivo elegido. Ahí el documento se guarda en el navegador
-(**Archivo › Mis documentos**) y Ctrl+S descarga una copia. Descárgala antes de cerrar la página: los objetos que no se
-ven aquí solo se conservan mientras el documento sigue abierto. Los documentos que no son un archivo de Word abierto
+(**Archivo › Mis documentos**) y Ctrl+S descarga una copia. Lo que no se ve aquí se conserva también al reabrirlo
+desde el navegador. Los documentos que no son un archivo de Word abierto
 también se guardan en **Mis documentos** en todos los navegadores.
+
+### Ecuaciones en LaTeX
+
+- Escribe `$x_i^2$` en el texto: al cerrar el segundo `$` se convierte en ecuación. Con `$$…$$` queda centrada en su
+  propia línea. Los importes como «$100 y $200» no se tocan. Se desactiva en Preferencias › Autocorrección.
+- **Insertar › Símbolos y ecuaciones › Ecuación (LaTeX)** abre un cuadro con vista previa, piezas y ejemplos. Doble clic en
+  una ecuación la edita.
+- **Convertir LaTeX en ecuaciones** (mismo menú) transforma el LaTeX pegado que esté entre `$…$`, `$$…$$`, `\(…\)` o
+  `\[…\]`, en la selección o en todo el documento.
+- En el .docx son ecuaciones normales de Word, editables allí. Las que ya traía un archivo se muestran como LaTeX y, si no
+  las cambias, se guardan exactamente como estaban.
+
+### Plantilla UNI
+
+**Archivo › Nuevo desde plantilla › Informe UNI – FIC** crea un informe con la portada, el encabezado, el pie, los márgenes y
+los estilos de la plantilla. En esa misma ventana, **Plantilla predeterminada** hace que «Nuevo documento» la use siempre.
+El original es `plantillas/informe-uni.docx`: si lo cambias en Word, ejecuta `node plantillas/incrustar.js`.
 
 ## Qué incluye
 
@@ -103,8 +120,8 @@ también se guardan en **Mis documentos** en todos los navegadores.
 - **Insertar**: imágenes (desde el equipo, una dirección web, arrastrando o pegando) con cambio de tamaño y ajuste
   del texto; tablas con combinar y dividir celdas, filas y columnas, anchos arrastrables, color de celda,
   alineación vertical, bordes y ordenación; vínculos (también a títulos del documento); notas al pie; índice
-  automático con números de página; salto de página; línea horizontal; símbolos y emoji; ecuaciones (notación
-  LaTeX mostrada con MathML); campos (página, total de páginas, fecha, título, autor, palabras) y **fichas
+  automático con números de página; salto de página; línea horizontal; símbolos y emoji; **ecuaciones en
+  LaTeX**, editables en Word; campos (página, total de páginas, fecha, título, autor, palabras) y **fichas
   inteligentes**: fecha, casilla y desplegables de estado o prioridad. Escribe **@** para el menú de inserción
   rápida y **:palabra** para emoji.
 - **Revisión**: comentarios con respuestas, resolver y reabrir; **control de cambios** (modo Sugerencias) con
@@ -119,7 +136,7 @@ también se guardan en **Mis documentos** en todos los navegadores.
 - **Vista**: regla, esquema del documento, caracteres de formato, zoom (también ajustar al ancho o página
   completa), modo enfoque, modo lectura, pantalla completa y tema oscuro.
 - **Archivos**: guardado automático en el mismo .docx (Chrome y Edge), biblioteca de documentos, historial de versiones con nombre (y automáticas),
-  plantillas (carta, currículum, informe, acta, trabajo académico, plan de proyecto, apuntes) e impresión o PDF
+  plantillas (informe UNI, carta, currículum, informe, acta, trabajo académico, plan de proyecto, apuntes) e impresión o PDF
   con exactamente las mismas páginas que en pantalla.
 
 | Formato | Abrir | Guardar |
@@ -258,6 +275,8 @@ js/io/zip.js, xml.js   ZIP y XML propios
 js/io/docx.js          lectura y escritura de Word
 js/io/keep.js          guardar sobre un .docx existente cambiando solo lo editado
 js/io/disk.js          acceso al archivo elegido: permiso, cambios externos y escritura segura
+js/io/math.js          ecuaciones: LaTeX, MathML y ecuaciones de Word
+js/io/templates.js     plantillas .docx incluidas (generado por plantillas/incrustar.js)
 js/io/convert.js       HTML, Markdown, RTF, texto y portapapeles
 js/io/files.js         guardado, biblioteca, versiones, abrir, descargar, imprimir, plantillas
 tests/                 pruebas del motor y de los formatos
@@ -279,7 +298,9 @@ documentos largos (unos 15 ms por pulsación en un documento de 86 páginas).
 - No hay cuadros de texto, formas ni gráficos de Office: al abrir un .docx se avisa de cuántos objetos no se
   ven (siguen en el archivo al guardar). Las imágenes EMF/WMF tampoco se pueden mostrar en el navegador.
 - No abre los formatos antiguos .doc ni .odt (guárdalos antes como .docx).
-- En Word las ecuaciones se guardan como texto, y las respuestas a comentarios como párrafos del comentario.
+- Las ecuaciones aceptan el LaTeX matemático habitual (fracciones, raíces, matrices, casos, varias líneas…), no paquetes ni
+  macros propias; el cuadro de ecuación señala lo que no reconoce. `\tag{}` se escribe junto a la ecuación, no en el margen.
+- En Word las respuestas a comentarios se guardan como párrafos del comentario.
 - El control de cambios marca lo escrito y lo borrado dentro de los párrafos; unir o dividir párrafos no queda
   registrado como cambio.
 - La ortografía depende del corrector del navegador y de los diccionarios que tenga instalados. El dictado usa
@@ -302,7 +323,7 @@ node tests/run.js
 Comprueban el modelo, las operaciones de edición (incluido borrar a través de tablas y el control de cambios),
 las tablas, las listas, el deshacer, la ida y vuelta con Word, Markdown y texto, la autoría del texto, las variables,
 los números de línea y la comparación de documentos, y que al guardar sobre un
-.docx se conserve lo que no se editó (224 pruebas).
+.docx se conserve lo que no se editó (377 pruebas).
 
 ```powershell
 pip install python-docx
