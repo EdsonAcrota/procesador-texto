@@ -115,6 +115,16 @@ window.addEventListener('load', async () => {
     } else if (step === 5) {
       const shape = () => a.doc.body.map(b => (b.runs || []).map(r => r.o ? `[${r.o.tex || r.o.f}]` : r.x).join(''));
       const write = text => { for (const c of text) a.editor.typeText(c); };
+      const tab = document.querySelector('#menubar [data-tab="Insertar"]');
+      const press = () => { tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'mouse' })); tab.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); };
+      const seen = () => [PT.ribbon.current, PT.chrome._menuOpen >= 0];
+      press();
+      check('un clic activa la pestaña sin desplegar la lista', seen(), ['Insertar', false]);
+      press();
+      tab.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      check('el doble clic despliega la lista', seen(), ['Insertar', true]);
+      press();
+      check('otro clic la cierra', seen(), ['Insertar', false]);
       a.settings.template = 'uni';
       await files.newDoc();
       check('documento nuevo con la plantilla predeterminada', [shape()[0], a.doc.meta.title], ['UNIVERSIDAD NACIONAL DE INGENIERÍA', 'Título del informe']);

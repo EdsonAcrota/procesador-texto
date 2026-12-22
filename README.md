@@ -91,7 +91,7 @@ El original es `plantillas/informe-uni.docx`: si lo cambias en Word, ejecuta `no
 
 - **Menús con cinta de botones**: cada menú (Archivo, Editar, Ver, Insertar, Formato, Revisar, Herramientas, Tabla,
   IA, Ayuda) tiene su cinta con todas sus opciones como botones agrupados por tema, como las pestañas de Word. Basta
-  con **pasar el puntero** por el nombre de un menú para ver sus botones; con un **clic** se despliega además su lista.
+  con **pasar el puntero** por el nombre de un menú para ver sus botones; un **clic** elige la pestaña y un **doble clic** despliega su lista.
   Los menús largos usan filas más compactas y siempre se abren debajo de la barra (con barra de desplazamiento si no
   caben), así que nunca la tapan. Los botones muestran si están activos (negrita, alineación, regla…) y se desactivan
   cuando no se pueden usar; la flecha de la esquina de un grupo abre su cuadro de diálogo. Si la ventana es estrecha,
