@@ -53,7 +53,7 @@
   }
 
   const app = (PT.app = {
-    doc: null, zoom: 1, editor: null, bodyEditor: null, bodyView: null, layout: null, activeHost: null,
+    doc: null, source: null, saving: null, docGen: 0, savedGen: 0, zoom: 1, editor: null, bodyEditor: null, bodyView: null, layout: null, activeHost: null,
     settings: Object.assign({}, DEFAULTS), readOnly: false, imageSel: null, clip: null, styleGen: 0,
     _dirty: new Set(),
 
@@ -76,7 +76,12 @@
       // en pantallas estrechas la página se ajusta al ancho disponible
       const wsW = PT.chrome.els.workspace.clientWidth;
       if (wsW > 160 && wsW < this.layout.dims().W * this.zoom + 24) { this.settings.zoomFit = true; this.zoomFit(); }
-      window.addEventListener('beforeunload', () => this.saveNow());
+      window.addEventListener('beforeunload', (e) => {
+        if (!this.source) { this.saveNow(); return; }
+        if (!this.saving && !PT.files.unsaved()) return;
+        e.preventDefault(); e.returnValue = '';
+        this.saveNow();
+      });
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveNow(); });
       document.addEventListener('selectionchange', () => this.onSelectionChange());
       document.addEventListener('keydown', (e) => this.onGlobalKey(e));
@@ -106,6 +111,7 @@
       this._onChange = (tx) => this.onDocChange(tx);
       doc.on('change', this._onChange);
       if (!opts.keepClean) doc.modified = false;
+      this.savedGen = ++this.docGen;
       const els = PT.chrome.els;
       if (this.bodyEditor) this.bodyEditor.detach();
       this.bodyView = new V.StoryView(doc, 'body', els.flow, { showMarks: this.settings.showMarks });
@@ -131,6 +137,7 @@
       this.styleGen++;
     },
     onDocChange(tx) {
+      this.docGen++;
       if (tx.undo || tx.redo || tx.aborted) this._needFull = true;
       for (const s of tx.steps) {
         if (s.k === 'rep') {
@@ -238,13 +245,19 @@
       this.refresh({ noScroll: true });
     },
     scheduleSave() {
+      if (this.source) { PT.files.scheduleAutosave(); return; }
       clearTimeout(this._saveT);
       this._saveT = setTimeout(() => this.saveNow(), 900);
       PT.chrome.setSaveState('Guardando…');
     },
     async saveNow() {
-      clearTimeout(this._saveT);
       if (!this.doc) return;
+      if (this.source) {
+        // sin permiso todavía no se escribe por cuenta propia: el aviso del navegador necesita una acción de la persona
+        if (this.source.granted) await PT.files.flushAutosave();
+        return !PT.files.unsaved();
+      }
+      clearTimeout(this._saveT); this._saveT = null;
       try {
         const ok = await PT.files.autosave(this.doc);
         const saved = window.AndroidText ? 'Guardado en este dispositivo' : 'Guardado en este navegador';
@@ -318,7 +331,7 @@
         el = sh && sh[part];
       }
       if (!el) return;
-      const view = new V.StoryView(doc, story, el, { pageNo: 1, pageCount: this.layout.count });
+      const view = new V.StoryView(doc, story, el, { pageNo: 1, pageCount: this.layout.count, chapter: this.layout.chaptersByPage(1)[0] });
       el.replaceChildren();
       view.render();
       el.classList.add('pt-editing');
@@ -533,7 +546,7 @@
         else if (e.altKey && !ctrl && e.key === '/') { e.preventDefault(); this.run('palette'); }
         return;
       }
-      const map = { KeyS: 'saveDocx', KeyO: 'open', KeyP: e.shiftKey ? 'palette' : 'print', KeyF: 'find', KeyH: 'replace', KeyG: e.shiftKey ? null : 'goTo' };
+      const map = { KeyS: e.shiftKey ? 'saveFileAs' : 'saveFile', KeyO: 'open', KeyP: e.shiftKey ? 'palette' : 'print', KeyF: 'find', KeyH: 'replace', KeyG: e.shiftKey ? null : 'goTo' };
       const cmd = map[code];
       if (cmd && !(code === 'KeyH' && e.shiftKey)) { e.preventDefault(); this.run(cmd); }
     },
@@ -836,6 +849,17 @@
     symbol() { PT.dlg.symbols(); },
     emoji() { PT.dlg.symbols('emoji'); },
     equation() { PT.dlg.equation(); },
+    // convierte el LaTeX escrito como texto: en la selección o, si no hay, en todo el documento
+    latexToEq() {
+      const sel = this.sel(), ids = sel && !O.isCollapsed(sel) ? O.paraIds(this.doc, sel) : null;
+      let n = 0;
+      const texts = [];
+      O.eachPara(this.doc, (p) => { if (!ids || ids.includes(p.id)) texts.push(this.doc.paraText(p.id)); });
+      if (texts.some((t) => /\$|\\[([]/.test(t))) {
+        this.edit('Convertir LaTeX en ecuaciones', () => { n = PT.math.convert(this.doc, ids); const h2 = sel && this.doc.block(sel.a.id) ? { id: sel.a.id, off: 0 } : this.doc.endPos('body'); return O.caret(h2); });
+      }
+      ui.toast(n ? (n === 1 ? 'Se convirtió 1 ecuación.' : 'Se convirtieron ' + n + ' ecuaciones.') : 'No hay LaTeX por convertir' + (ids ? ' en la selección' : '') + '. Debe ir entre $…$, $$…$$, \\(…\\) o \\[…\\].');
+    },
     headerFooter(part) { if (this.layout.pageless) { this.settings.pageless = false; C.pageless.call(this, false); } this.editStory(part || 'hdr'); },
     pageNumbers() { PT.dlg.pageNumbers(); },
     pageSetup() { PT.dlg.pageSetup(); },
@@ -931,8 +955,9 @@
     docProps() { PT.dlg.docProps(); },
     versions() { PT.dlg.versions(); },
     async saveVersion() { const name = await ui.prompt('Nombre de la versión', 'Versión del ' + PT.dateText(new Date(), 'short') + ' ' + PT.timeText(), { title: 'Guardar una versión' }); if (name == null) return; await PT.files.saveVersion(this.doc, name); ui.toast('Versión guardada. Puedes recuperarla desde Archivo › Historial de versiones.'); },
-    newDoc() { PT.files.newDoc(); }, template() { PT.dlg.templates(); }, open() { PT.files.open(); }, openFile(f) { PT.files.openFile(f); },
+    newDoc() { PT.files.newDoc(); }, template() { PT.dlg.templates(); }, open() { PT.files.open(); }, openFile(f) { return f.handle ? PT.files.openDropped(f.file, f.handle) : PT.files.openFile(f.file || f); },
     library() { PT.dlg.library(); },
+    saveFile() { return PT.disk.direct() ? PT.files.saveFile() : PT.files.save('docx'); }, saveFileAs() { return PT.disk.direct() ? PT.files.saveFile(true) : PT.files.save('docx'); },
     saveDocx() { PT.files.save('docx'); }, saveAs(fmt) { PT.files.save(fmt); }, print() { PT.files.print(); }, pdf() { PT.files.print({ pdf: true }); },
     example() { PT.files.example(); },
     // tablas
@@ -945,7 +970,7 @@
     tableProps() { const t = this.tableCtx(); if (!t) { ui.toast('Coloca el cursor dentro de una tabla.'); return; } PT.dlg.tableProps(t); },
     cellColor(c) { this.tableCmd('cellProps', { patch: { bg: c || null } }); },
     cellAlign(v) { this.tableCmd('cellProps', { patch: { va: v === 'top' ? null : v } }); },
-    tableBorders(on) { this.tableCmd('props', { bd: on ? '0.5 solid #000000' : null }); },
+    tableBorders(on) { this.tableCmd('props', { bd: on ? '0.5 solid #000000' : null, cells: true }); },
   });
   for (const k of ['bold', 'italic', 'underline', 'strike', 'sup', 'sub', 'font', 'fontSize', 'fontColor', 'highlight', 'smallCaps', 'allCaps']) {
     const f = C[k];
@@ -995,7 +1020,7 @@
         T('Índice', 'toc', () => this.cmd('insertToc'), 'indice tabla contenido'),
         T('Nota al pie', 'footnote', () => this.cmd('footnote'), 'nota pie'),
         T('Salto de página', 'pageBreak', () => this.cmd('pageBreak'), 'salto pagina'),
-        T('Ecuación…', 'equation', () => this.cmd('equation'), 'ecuacion formula matematica'),
+        T('Ecuación…', 'equation', () => this.cmd('equation'), 'ecuacion formula matematica latex'),
         T('Símbolo…', 'symbol', () => this.cmd('symbol'), 'simbolo caracter'),
         T('Emoji…', 'emoji', () => this.cmd('emoji'), 'emoji'),
         T('Título 1', 'header', () => this.cmd('style', 'h1'), 'titulo encabezado'),

@@ -538,6 +538,8 @@
             const below = t.rows[ins + k] ? t.rows[ins + k].cells[c] : null;
             if (refRow.cells[c].mh) cells[c].mh = true;
             if (below && below.mv && ins + k > 0) cells[c].mv = true;
+            const m = O.masterOf(t, ref, c), bd = t.rows[m.r].cells[m.c].bd;
+            if (bd) cells[c].bd = Object.assign({}, bd);
             if (cells[c].mv || cells[c].mh) cells[c].blocks = [];
           }
           t.rows.splice(ins + k, 0, { id: PT.uid('w'), cells });
@@ -556,7 +558,8 @@
           t.rows.forEach((row) => {
             // dentro de una combinación horizontal la columna nueva también queda combinada
             const right = row.cells[ins + k];
-            const cell = PT.blocks.cell([P.make()]);
+            const cell = PT.blocks.cell([P.make()]), by = row.cells[op === 'colLeft' ? ins + k : ins + k - 1];
+            if (by && by.bd) cell.bd = Object.assign({}, by.bd);
             if (right && right.mh && ins + k > 0) { cell.mh = true; cell.blocks = []; }
             row.cells.splice(ins + k, 0, cell);
           });
@@ -644,7 +647,12 @@
         break;
       }
       case 'header': t.rows[0] = Object.assign({}, t.rows[0], { hd: !t.rows[0].hd || undefined }); if (!t.rows[0].hd) delete t.rows[0].hd; break;
-      case 'props': for (const k in at) { if (at[k] == null) delete t[k]; else t[k] = at[k]; } break;
+      case 'props': {
+        // los bordes nuevos de la tabla sustituyen a los propios de cada celda
+        if ('bd' in at && (at.cells || (at.bd || null) !== (t.bd || null))) t.rows = t.rows.map((row) => Object.assign({}, row, { cells: row.cells.map((c) => { if (!c.bd) return c; const x = Object.assign({}, c); delete x.bd; return x; }) }));
+        for (const k in at) { if (k === 'cells') continue; if (k === 'bd') t.bd = at.bd || null; else if (at[k] == null) delete t[k]; else t[k] = at[k]; }
+        break;
+      }
       case 'rowProps': for (let r = at.r1; r <= at.r2; r++) { const row = Object.assign({}, t.rows[r]); for (const k in at.patch) { if (at.patch[k] == null) delete row[k]; else row[k] = at.patch[k]; } t.rows[r] = row; } break;
       case 'cellProps': {
         const g = O.cellRect(t, at.r1, at.c1, at.r2, at.c2);

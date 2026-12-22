@@ -100,9 +100,10 @@
           { label: 'Nuevo desde plantilla…', icon: 'template', action: run('template') },
           { label: 'Abrir…', icon: 'folder', key: 'Ctrl+O', action: run('open') },
           { label: 'Mis documentos', icon: 'book', sub: () => this.recentItems() },
+          ...(PT.disk.direct() ? ['-', { label: 'Guardar', icon: 'fWord', key: 'Ctrl+S', action: run('saveFile') }, { label: 'Guardar como…', key: 'Ctrl+Mayús+S', action: run('saveFileAs') }] : []),
           '-',
           { label: 'Descargar como', icon: 'download', sub: [
-            { label: 'Word (.docx)', key: 'Ctrl+S', action: run('saveDocx') },
+            { label: 'Word (.docx)', key: PT.disk.direct() ? null : 'Ctrl+S', action: run('saveDocx') },
             { label: 'PDF (con el diálogo de impresión)', action: run('pdf') },
             { label: 'Página web (.html)', action: run('saveAs', 'html') },
             { label: 'Markdown (.md)', action: run('saveAs', 'md') },
@@ -201,7 +202,8 @@
           { label: 'Símbolos y ecuaciones', icon: 'symbol', sub: [
             { label: 'Símbolo o carácter especial…', icon: 'symbol', action: run('symbol') },
             { label: 'Emoji…', icon: 'emoji', action: run('emoji') },
-            { label: 'Ecuación…', icon: 'equation', action: run('equation') },
+            { label: 'Ecuación (LaTeX)…', icon: 'equation', action: run('equation') },
+            { label: 'Convertir LaTeX en ecuaciones', action: run('latexToEq') },
           ] },
           { label: 'Firma…', icon: 'sign', action: run('signature') },
         ]],
@@ -368,14 +370,14 @@
       home.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); PT.ribbon.show('Inicio'); } });
       hoverShow(home, 'Inicio');
       this.els.menubar.appendChild(home);
+      // un clic activa la pestaña y muestra su cinta; la lista de comandos sale con doble clic o con la flecha abajo
+      const select = (i) => { ui.closePopups(); clearTimeout(this._hoverT); PT.ribbon.show(names[i]); };
       const open = (i) => {
         const b = buttons[i];
-        if (this.ribbonTabsOnly) ui.closePopups();
         app().editor && app().editor.readSel();
         this.computeState();
         PT.ribbon.show(names[i]);
         clearTimeout(this._hoverT);
-        if (this.ribbonTabsOnly) return;
         buttons.forEach((x) => x.classList.remove('open'));
         b.classList.add('open');
         this._menuOpen = i;
@@ -386,14 +388,16 @@
         });
       };
       names.forEach((n, i) => {
-        const b = h('button.menu-btn', { type: 'button', role: 'menuitem', 'aria-haspopup': 'true', 'data-tab': n }, n);
-        const toggle = () => { if (this._menuOpen === i) { ui.closePopups(); return; } if (i === 0) PT.files.refreshRecent(); open(i); };
-        b.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { e.preventDefault(); toggle(); } });
-        b.addEventListener('click', (e) => { if (e.pointerType === 'touch' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) || (this.ribbonTabsOnly && e.detail === 0)) toggle(); });
+        const b = h('button.menu-btn', { type: 'button', role: 'menuitem', 'aria-haspopup': 'true', 'data-tab': n, title: n + ' · doble clic: lista de comandos' }, n);
+        // con la cinta plegada (Android) la lista es la única forma de ver los comandos
+        const press = () => { if (this.ribbonTabsOnly !== false) { select(i); return; } if (this._menuOpen === i) { ui.closePopups(); return; } if (i === 0) PT.files.refreshRecent(); open(i); };
+        b.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { e.preventDefault(); press(); } });
+        b.addEventListener('click', (e) => { if (e.pointerType === 'touch' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) || e.detail === 0) press(); });
+        b.addEventListener('dblclick', () => { if (this.ribbonTabsOnly !== false && this._menuOpen !== i) open(i); });
         // con un menú ya desplegado, pasar a otro lo despliega (como en cualquier barra de menús)
         b.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && this._menuOpen >= 0 && this._menuOpen !== i) open(i); });
         hoverShow(b, n);
-        b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); open(i); } });
+        b.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(i); } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } });
         buttons.push(b); this.els.menubar.appendChild(b);
       });
       this._menuOpen = -1;
@@ -653,7 +657,13 @@
       this.btn.zoom.querySelector('.tb-drop-label').textContent = z + ' %';
       if (PT.ribbon) PT.ribbon.update();
     },
-    setSaveState(t) { if (this.els.save) this.els.save.textContent = t; },
+    setSaveState(t, alert) {
+      const E = this.els.save;
+      if (!E) return;
+      if (E.textContent !== t) E.textContent = t;
+      E.title = t; // el texto puede quedar cortado
+      E.classList.toggle('alert', !!alert);
+    },
     updateLayout() {
       const s = app().settings, E = this.els;
       E.rulerWrap.hidden = !s.ruler;

@@ -225,6 +225,15 @@
         O.insertText(doc, { a: { id: p.id, off: from }, h: { id: p.id, off: to } }, str, marks);
         return { id: p.id, off: pos.off + str.length - (to - from) };
       });
+      // LaTeX: al cerrar $…$ o $$…$$ el texto pasa a ser una ecuación; mientras se escribe no se autocorrige nada
+      if (s.latex !== false && p.st !== 'code' && before.includes('$')) {
+        const f = ch === '$' ? PT.math.find(before).pop() : null;
+        if (f && f.to === before.length) {
+          this.exec('Ecuación', () => PT.math.put(doc, { a: { id: p.id, off: f.from }, h: pos }, f.tex, f.display, f.display));
+          return;
+        }
+        if (/(^|[^\\$\w])\$\$?(?![\s$])[^$]*[\\^_{=][^$]*$/.test(before)) return;
+      }
       // comillas tipográficas
       if ((ch === '"' || ch === "'") && s.quotes !== 'none') {
         const prevCh = before.slice(-2, -1);
@@ -553,7 +562,9 @@
       if (files.length) {
         const imgs = files.filter((f) => /^image\//.test(f.type));
         if (imgs.length) { this.setSel(O.caret(pos)); this.app.insertImageFiles(imgs); return; }
-        this.app.run('openFile', files[0]);
+        const item = Array.from(dt.items || []).find((x) => x.kind === 'file');
+        // solo se puede pedir durante el evento: permite guardar después en ese mismo archivo
+        this.app.run('openFile', { file: files[0], handle: item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle() : null });
         return;
       }
       const drag = this._drag;

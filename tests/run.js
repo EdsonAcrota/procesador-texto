@@ -343,6 +343,9 @@ const pos = (d, i, off) => ({ id: pid(d, i), off });
     const r2 = PT.compare.docs(t1, t2).doc;
     ok('comparar: la tabla igual queda sin cambios', r2.body.filter((b) => b.t === 'table').length === 1);
   }
+  await require('./keep.js')(PT, check, ok);
+  await require('./math.js')(PT, check, ok);
+  await require('./template.js')(PT, check, ok);
   console.log(`${pass} pruebas correctas, ${fail} fallos`);
   if (fails.length) { console.log(fails.join('\n')); process.exitCode = 1; }
 })().catch((e) => { console.error(e); process.exitCode = 1; });

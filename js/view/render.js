@@ -146,6 +146,7 @@
   V.fillInline = function (el, p, rv) {
     const base = rv.doc.style(p.st || 'normal').r;
     for (const r of p.runs) el.appendChild(V.renderRun(r, rv, base));
+    if (PT.math.alone(p)) el.querySelector('math').setAttribute('displaystyle', 'true');
     const last = p.runs[p.runs.length - 1];
     if (rv.showMarks) el.appendChild(Object.assign(make('span', 'pt-deco pt-pilcrow'), { contentEditable: 'false', textContent: p.pb ? '¶' : '¶' }));
     if (!last || last.o || /\n$/.test(last.x)) el.appendChild(make('br', 'pt-br'));
@@ -250,6 +251,7 @@
       case 'time': return PT.timeText(new Date());
       case 'title': return doc.meta.title || '';
       case 'author': return doc.meta.author || PT.locale.author || '';
+      case 'chapter': return (rv && rv.chapter) || 'Título del capítulo';
       case 'words': return String(PT.countWords(doc.plainText('body')));
       case 'var': { const v = (doc.meta.vars || {})[o.name]; return v == null || v === '' ? '«' + (o.name || 'variable') + '»' : String(v); }
       default: return '';

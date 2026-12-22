@@ -118,8 +118,12 @@
           { l: 'Documento de ejemplo', i: 'file', c: 'example', t: 'Un informe que reúne casi todas las funciones' },
         ] },
       ] },
+      ...(PT.disk.direct() ? [{ cap: 'Guardar', items: [
+        { l: 'Guardar', i: 'fWord', c: 'saveFile', k: 'Ctrl+S', t: 'Guarda en el mismo archivo de Word' },
+        { l: 'Guardar como', i: 'download', c: 'saveFileAs', k: 'Ctrl+Mayús+S', t: 'Elige otro nombre o ubicación' },
+      ] }] : []),
       { cap: 'Descargar como', items: [
-        { l: 'Word', i: 'fWord', c: 'saveDocx', k: 'Ctrl+S', t: 'Documento de Word (.docx)' },
+        { l: 'Word', i: 'fWord', c: 'saveDocx', k: PT.disk.direct() ? null : 'Ctrl+S', t: 'Documento de Word (.docx)' },
         { l: 'PDF', i: 'fPdf', c: 'pdf', t: 'Elige «Guardar como PDF» en el diálogo de impresión' },
         { stack: [
           { l: 'Página web', i: 'fHtml', c: 'saveAs', a: 'html', t: 'Archivo .html' },
@@ -252,7 +256,8 @@
       { cap: 'Símbolos', items: [
         { l: 'Símbolo', i: 'symbol', c: 'symbol', t: 'Símbolos y caracteres especiales' },
         { l: 'Emoji', i: 'emoji', c: 'emoji', t: 'También escribiendo :palabra' },
-        { l: 'Ecuación', i: 'equation', c: 'equation', t: 'Notación LaTeX' },
+        { l: 'Ecuación', i: 'equation', c: 'equation', t: 'Notación LaTeX. También escribiendo $x^2$ en el texto' },
+        { l: 'Convertir LaTeX', i: 'equation', c: 'latexToEq', t: 'Convierte en ecuaciones el LaTeX escrito en el texto entre $…$, $$…$$, \\(…\\) o \\[…\\] (en la selección o en todo el documento)' },
       ] },
       { cap: 'A mano', gi: 'pen', pri: -1, items: [
         { l: 'Dibujo', i: 'pen', c: 'drawing', t: 'Dibuja con el ratón, el dedo o un lápiz' },
